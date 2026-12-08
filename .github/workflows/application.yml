@@ -42,3 +42,52 @@ jobs:
           if-no-files-found: warn
       - if: steps.install.outcome == 'success' && !cancelled()
         run: npm audit --omit=dev --audit-level=high
+  prepare-repair:
+    # Temporary read-only preparation: emit formatter output and the exact
+    # generated lockfile for review, never commit from the workflow.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - run: npm install --no-audit --no-fund
+      - name: Generate canonical formatting and lockfile
+        run: |
+          npm run format
+          node --input-type=module <<'NODE'
+          import { execFileSync } from 'node:child_process';
+          import { readFileSync } from 'node:fs';
+          const files = [...new Set([...execFileSync('git', ['diff', '--name-only'], {encoding:'utf8'}).trim().split('\n').filter(Boolean), 'package-lock.json'])];
+          for (const path of files) {
+            const data = readFileSync(path).toString('base64');
+            for (let i=0;i<data.length;i+=2400) console.log('REPAIR_CHUNK '+JSON.stringify([path,i,data.slice(i,i+2400)]));
+          }
+          console.log('REPAIR_DONE '+files.length);
+          NODE
+      - name: Archive formatted source and lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: repair-source
+          path: |
+            package-lock.json
+            apps/
+            packages/
+            scripts/
+            tests/
+            docs/
+            .github/
+            *.json
+            *.js
+            *.ts
+          include-hidden-files: true
+      - name: Build visual preview assets
+        run: |
+          sed -i 's/createWebHistory/createMemoryHistory/g' apps/web/src/main.ts
+          npm run build -w @qiandao/web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview-build
+          path: apps/web/dist/
