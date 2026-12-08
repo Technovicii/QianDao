@@ -41,9 +41,13 @@ onMounted(() => { if (location.hash) { input.value = location.href; void router.
 onUnmounted(() => { disposed = true; stop(); });
 </script>
 <template>
-  <section class="panel scanner"><h1>扫码签到</h1><p class="muted">扫描管理员展示的动态二维码。手机原生相机打开本站链接后，也可点击确认签到。</p>
+  <section class="panel scanner"><p class="eyebrow">03 / CHECK IN</p><h1>扫码签到</h1><p class="muted">扫描管理员展示的动态二维码。手机原生相机打开本站链接后，也可点击确认签到。</p>
     <p v-if="error" role="alert" class="error">{{ error }}</p><p v-if="feedback" role="status" class="success">{{ feedback }}</p>
-    <video ref="video" v-show="scanning" autoplay muted playsinline></video>
+    <div class="scan-stage">
+      <video ref="video" v-show="scanning" autoplay muted playsinline></video>
+      <div v-if="!scanning" class="scan-idle"><span class="scan-symbol" aria-hidden="true"></span><p>将二维码对准摄像头</p></div>
+      <div v-if="scanning" class="scan-overlay" aria-hidden="true"><span class="scan-symbol"></span></div>
+    </div>
     <div class="actions"><button v-if="!scanning" :disabled="busy" @click="scan">开启摄像头</button><button v-else class="secondary" @click="stop">关闭摄像头</button></div>
     <form @submit.prevent="submit(input)"><label>签到链接<input v-model="input" required placeholder="粘贴本站签到二维码链接" /></label><button :disabled="busy">确认签到</button></form>
   </section>

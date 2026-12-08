@@ -8,6 +8,12 @@ const loading = ref(true), busy = ref(false), error = ref(''), feedback = ref(''
 const leaveSession = ref(''), reason = ref(''), makeupSession = ref('');
 const photos = ref<File[]>([]), previews = ref<string[]>([]);
 const status = (id: string) => attendance.value.find(a => a.sessionId === id)?.status;
+const personalCounts = computed(() => ({
+  present: attendance.value.filter(a => a.status === 'present').length,
+  leave: attendance.value.filter(a => a.status === 'leave').length,
+  absent: attendance.value.filter(a => a.status === 'absent').length,
+  pending: attendance.value.filter(a => a.status === 'pending').length,
+}));
 const sessionTitle = (id: string) => sessions.value.find(s => s.id === id)?.title ?? id;
 const leaveOptions = computed(() => sessions.value.filter(s => s.participantIds.includes(currentUser.value?.id ?? '') && Date.parse(s.endAt) > Date.now() && status(s.id) === 'pending' && !leaves.value.some(l => l.sessionId === s.id && (l.status === 'pending' || l.effective))));
 const makeupOptions = computed(() => sessions.value.filter(s => Date.parse(s.endAt) <= Date.now() && status(s.id) === 'leave' && leaves.value.some(l => l.sessionId === s.id && l.effective) && !makeups.value.some(m => m.sessionId === s.id && m.effective)));
@@ -49,19 +55,24 @@ async function submitMakeup() {
 }
 </script>
 <template>
-  <div class="heading"><div><h1>我的自习</h1><p class="muted">查看自习安排和个人记录</p></div><button class="secondary" :disabled="loading || busy" @click="refresh">刷新</button></div>
-  <p v-if="loading">正在加载…</p><p v-if="error" role="alert" class="error">{{ error }}</p><p v-if="feedback" role="status" class="success">{{ feedback }}</p>
+  <section class="page-intro student-intro">
+    <div class="intro-content"><p class="eyebrow">01 / MY STUDY</p><h1>我的自习</h1><p class="muted">查看自习安排和个人记录</p><div class="actions"><RouterLink class="action" to="/check-in">扫码签到</RouterLink><button class="secondary" :disabled="loading || busy" @click="refresh">刷新</button></div></div>
+    <div v-if="!loading && !error" class="personal-summary stats" aria-label="个人考勤记录统计">
+      <div v-for="key in (['present', 'leave', 'absent', 'pending'] as const)" :key="key" :data-status="key"><strong>{{ personalCounts[key] }}</strong>{{ statusLabel[key] }}</div>
+    </div>
+  </section>
+  <p v-if="loading" class="loading-state" role="status">正在加载…</p><p v-if="error" role="alert" class="error">{{ error }}</p><p v-if="feedback" role="status" class="success">{{ feedback }}</p>
   <section class="panel">
-    <h2>自习安排</h2><RouterLink class="action" to="/check-in">扫码签到</RouterLink>
+    <div class="section-heading"><div><p class="eyebrow">SCHEDULE</p><h2>自习安排</h2></div><span v-if="!loading" class="section-count">{{ sessions.length }} 场</span></div>
     <p v-if="!sessions.length && !loading" class="muted">暂无自习安排。</p>
     <article v-for="session in sessions" :key="session.id" class="record">
-      <div class="heading"><strong>{{ session.title }}</strong><span class="tag">{{ statusLabel[status(session.id) ?? ''] ?? '不参与' }}</span></div>
+      <div class="heading"><strong>{{ session.title }}</strong><span class="tag" :data-status="status(session.id)">{{ statusLabel[status(session.id) ?? ''] ?? '不参与' }}</span></div>
       <p>{{ dateTime(session.startAt) }} 至 {{ dateTime(session.endAt) }}</p>
       <p class="muted">签到时段：{{ dateTime(session.checkInStartAt) }} 至 {{ dateTime(session.checkInEndAt) }} · {{ session.checkInEnabled ? '已开启' : '未开启' }}</p>
     </article>
   </section>
   <div class="columns">
-    <section class="panel"><h2>请假申请</h2>
+    <section class="panel"><p class="eyebrow">LEAVE</p><h2>请假申请</h2>
       <p v-if="!leaveOptions.length" class="muted">暂无可申请的自习。</p>
       <form v-else @submit.prevent="submitLeave">
         <label>自习<select v-model="leaveSession" required><option disabled value="">请选择</option><option v-for="s in leaveOptions" :key="s.id" :value="s.id">{{ s.title }}</option></select></label>
@@ -70,7 +81,7 @@ async function submitMakeup() {
       <h3>申请记录</h3><p v-if="!leaves.length" class="muted">暂无申请。</p>
       <article v-for="leave in leaves" :key="leave.id" class="record"><strong>{{ sessionTitle(leave.sessionId) }} · {{ statusLabel[leave.status] }}</strong><p>{{ leave.reason }}</p><p v-if="leave.reviewComment">审批意见：{{ leave.reviewComment }}</p><p v-if="leave.status === 'approved' && !leave.effective">历史审批，当前已失效</p></article>
     </section>
-    <section class="panel"><h2>补自习</h2>
+    <section class="panel"><p class="eyebrow">MAKEUP</p><h2>补自习</h2>
       <p v-if="!makeupOptions.length" class="muted">暂无符合条件的自习。</p>
       <form v-else @submit.prevent="submitMakeup">
         <label>已结束且请假获批的自习<select v-model="makeupSession" required><option disabled value="">请选择</option><option v-for="s in makeupOptions" :key="s.id" :value="s.id">{{ s.title }}</option></select></label>

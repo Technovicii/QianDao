@@ -87,12 +87,12 @@ const tabs = [{ id: 'sessions', label: '自习与考勤' }, { id: 'leave', label
 <template>
   <section v-if="currentUser?.role !== 'admin'" class="panel"><h1>没有管理权限</h1><RouterLink to="/">返回我的自习</RouterLink></section>
   <template v-else>
-    <div class="heading"><div><h1>管理中心</h1><p class="muted">自习安排、考勤与审批</p></div><button class="secondary" :disabled="busy || loading" @click="poll">刷新</button></div>
-    <nav class="tabs"><button v-for="tab in tabs" :key="tab.id" :class="{ active: selectedTab === tab.id }" class="secondary" @click="selectedTab = tab.id">{{ tab.label }}</button></nav>
-    <p v-if="loading">正在加载…</p><p v-if="error" class="error" role="alert">{{ error }}</p><p v-if="feedback" class="success" role="status">{{ feedback }}</p>
+    <section class="page-intro admin-intro"><div class="intro-content"><p class="eyebrow">02 / ADMINISTRATION</p><h1>管理中心</h1><p class="muted">自习安排、考勤与审批</p><button class="secondary" :disabled="busy || loading" @click="poll">刷新</button></div><div class="admin-overview" v-if="!loading && !error"><div><strong>{{ sessions.length }}</strong><span>自习场次</span></div><div><strong>{{ leaves.filter(leave => leave.status === 'pending').length }}</strong><span>待审批</span></div></div></section>
+    <nav class="tabs" aria-label="管理功能"><button v-for="tab in tabs" :key="tab.id" :class="{ active: selectedTab === tab.id }" :aria-pressed="selectedTab === tab.id" class="secondary" @click="selectedTab = tab.id">{{ tab.label }}</button></nav>
+    <p v-if="loading" class="loading-state" role="status">正在加载…</p><p v-if="error" class="error" role="alert">{{ error }}</p><p v-if="feedback" class="success" role="status">{{ feedback }}</p>
     <template v-if="selectedTab === 'sessions'">
-      <div class="columns">
-        <section class="panel"><h2>新建自习</h2><form @submit.prevent="createSession">
+      <div class="columns admin-workspace">
+        <section class="panel"><p class="eyebrow">PLAN</p><h2>新建自习</h2><form @submit.prevent="createSession">
           <label>名称<input v-model="form.title" required maxlength="100" /></label>
           <label>开始时间（北京时间）<input v-model="form.startAt" type="datetime-local" required /></label>
           <label>结束时间（北京时间）<input v-model="form.endAt" type="datetime-local" required /></label>
@@ -100,16 +100,17 @@ const tabs = [{ id: 'sessions', label: '自习与考勤' }, { id: 'leave', label
           <label>签到截止<input v-model="form.checkInEndAt" type="datetime-local" required /></label>
           <button :disabled="busy">创建自习</button>
         </form></section>
-        <section class="panel"><h2>动态二维码</h2>
+        <section class="panel qr-panel"><p class="eyebrow">LIVE CHECK-IN</p><h2>动态二维码</h2>
           <label>自习<select v-model="selected"><option v-if="!sessions.length" value="">暂无自习</option><option v-for="s in sessions" :key="s.id" :value="s.id">{{ s.title }} · {{ dateTime(s.startAt) }}</option></select></label>
           <template v-if="session"><p>截止：{{ dateTime(session.checkInEndAt) }}</p><button :disabled="busy" @click="toggle">{{ session.checkInEnabled ? '关闭签到' : '开启签到' }}</button>
-            <div v-if="qr" class="qr"><img :src="qr" alt="动态签到二维码" /><p>{{ countdown }} 秒内刷新 · {{ counts.present }}/{{ session.participantIds.length }} 已到</p><a :href="qrLink" target="_blank" rel="noreferrer">签到链接</a></div>
-            <p v-else class="muted">签到开启后显示动态二维码。</p>
+            <div v-if="qr" class="qr"><div class="qr-paper"><img :src="qr" alt="动态签到二维码" /></div><p class="qr-meta">{{ countdown }} 秒内刷新 · {{ counts.present }}/{{ session.participantIds.length }} 已到</p><a :href="qrLink" target="_blank" rel="noreferrer">签到链接</a></div>
+            <div v-else class="qr-placeholder"><span class="scan-symbol" aria-hidden="true"></span><p class="muted">签到开启后显示动态二维码。</p></div>
           </template>
+          <div v-else class="qr-placeholder"><span class="scan-symbol" aria-hidden="true"></span><p class="muted">创建或选择自习后开启签到。</p></div>
         </section>
       </div>
-      <section v-if="session" class="panel"><h2>考勤记录</h2><div class="stats"><div v-for="key in ['present','leave','absent','pending']" :key="key"><strong>{{ counts[key] }}</strong>{{ statusLabel[key] }}</div></div>
-        <div class="table-wrap"><table><thead><tr><th>姓名</th><th>状态</th><th>签到时间</th></tr></thead><tbody><tr v-for="r in records" :key="r.id"><td>{{ name(r.userId) }}</td><td>{{ statusLabel[r.status] }}</td><td>{{ dateTime(r.checkedInAt) }}</td></tr></tbody></table></div>
+      <section v-if="session" class="panel"><h2>考勤记录</h2><div class="stats"><div v-for="key in ['present','leave','absent','pending']" :key="key" :data-status="key"><strong>{{ counts[key] }}</strong>{{ statusLabel[key] }}</div></div>
+        <div class="table-wrap"><table><thead><tr><th>姓名</th><th>状态</th><th>签到时间</th></tr></thead><tbody><tr v-for="r in records" :key="r.id"><td>{{ name(r.userId) }}</td><td><span class="tag" :data-status="r.status">{{ statusLabel[r.status] }}</span></td><td>{{ dateTime(r.checkedInAt) }}</td></tr></tbody></table></div>
         <h3>人工更正</h3><form class="inline-form" @submit.prevent="correct"><label>参与者<select v-model="correction.userId" required><option value="">请选择</option><option v-for="r in records.filter(r => r.userId !== currentUser?.id)" :key="r.userId" :value="r.userId">{{ name(r.userId) }}</option></select></label><label>状态<select v-model="correction.status"><option value="present">已到</option><option value="leave">请假</option><option value="absent">缺勤</option></select></label><label>原因<input v-model="correction.reason" required maxlength="500" /></label><button :disabled="busy">更正</button></form>
       </section>
     </template>
