@@ -15,13 +15,24 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
-      # The first implementation cannot generate a lockfile in the offline
-      # authoring environment. This is temporary and not clean-checkout acceptance.
-      - run: npm install --no-audit --no-fund
-      - run: npm run format:check
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm run test
-      - run: npm run build
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+      # Provisional until the lockfile is generated and committed.
+      - id: install
+        run: npm install --no-audit --no-fund
+      - if: steps.install.outcome == 'success' && !cancelled()
+        run: npm run format:check
+      - if: steps.install.outcome == 'success' && !cancelled()
+        run: npm run lint
+      - if: steps.install.outcome == 'success' && !cancelled()
+        run: npm run typecheck
+      - if: steps.install.outcome == 'success' && !cancelled()
+        run: npm run test
+      - id: build
+        if: steps.install.outcome == 'success' && !cancelled()
+        run: npm run build
+      - id: browsers
+        if: steps.build.outcome == 'success' && !cancelled()
+        run: npx playwright install --with-deps chromium
+      - if: steps.browsers.outcome == 'success' && !cancelled()
+        run: npm run test:e2e
+      - if: steps.install.outcome == 'success' && !cancelled()
+        run: npm audit --omit=dev --audit-level=high

@@ -1,26 +1,30 @@
 # Known limitations
 
-## Current repository state
+## Implementation checkpoint
 
-This is an engineering foundation. No application source, dependency lockfile,
-runtime configuration, functional tests or production build exists yet.
-The application commands in the acceptance contract are requirements, not
-working instructions. The repository checks are not application verification.
+- This is a substantial implementation candidate, not an accepted delivery.
+  Dependency installation, package lockfile generation, formatting, linting,
+  strict type checks, browser tests and production build have not been verified.
+- The authoring environment could not resolve GitHub or npm registry hosts.
+  The provisional CI uses npm install to permit initial verification. Replace
+  it with npm ci after generating and committing the lockfile.
+- The exact T01–T45 acceptance matrix and additional regressions are not fully
+  exercised. See [implementation checkpoint](implementation-checkpoint.md).
+- Individual replaceable storage and identity-provider interfaces are not
+  fully extracted; the domain service has concrete in-memory Maps.
+- Camera behavior on real phones is unverified. Browser-based scanning needs
+  HTTPS or a supported localhost secure context.
+- File validation checks recognized signatures rather than decoding full pixel
+  content; invalid or malformed images may fail to display.
+- Interface text, accessibility, QR refresh timing, upload abort handling,
+  dependency security and resource accounting require integrated testing.
 
 ## Intended demonstration limitations
 
-- Business data, session credentials, correction history and photographs are
-  held in a single server process and reset on restart.
-- Demo identity selection is not production authentication; do not expose it on
-  a publicly accessible production website.
-- Rotating QR codes mitigate stale screenshots, not real-time sharing,
-  credential sharing or proxy attendance.
-- Makeup uploads indicate evidence received, not independent verification.
-- Browser-camera access requires an appropriate secure context. Actual mobile
-  device behavior must be verified separately from simulated browser tests.
-- Production persistence, host integration and deployment are outside the
-  current [Issue #1](https://github.com/Technovicii/QianDao/issues/1) scope.
-
-Keep this page current. Distinguish known defects, unsupported features,
-unverified behavior and implemented behavior. Do not claim production readiness
-from a successful build or demonstration.
+Business data, credentials, correction history and photographs are memory-only
+and reset on restart. Demo identity selection is not production authentication;
+never expose it on a public website. Rotating QR codes mitigate stale screenshots,
+not real-time sharing, credential sharing or proxy attendance. Makeup uploads
+indicate evidence received, not independent verification. Production persistence,
+host integration and deployment are outside
+[Issue #1](https://github.com/Technovicii/QianDao/issues/1) scope.
