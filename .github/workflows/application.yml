@@ -15,9 +15,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
-      # Provisional until the lockfile is generated and committed.
+      # Deterministic install from the committed lockfile.
       - id: install
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
       - if: steps.install.outcome == 'success' && !cancelled()
         run: npm run format:check
       - if: steps.install.outcome == 'success' && !cancelled()
