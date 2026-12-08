@@ -1,21 +1,31 @@
 import { randomBytes } from 'node:crypto';
+import type { User } from '@qiandao/contracts';
 import { requireRule } from '../domain/errors.ts';
-import type { StudyService } from '../domain/study-service.ts';
+import type { IdentityProvider } from './identity-provider.ts';
 
-export class DemoSessions {
-  private sessions = new Map<string, { userId: string; expires: number }>();
+/**
+ * In-memory demonstration identity adapter.
+ *
+ * Issues opaque credentials for the identity selector and implements the
+ * replaceable IdentityProvider boundary used to resolve the current user.
+ */
+export class DemoSessions implements IdentityProvider {
+  private readonly sessions = new Map<string, { userId: string; expires: number }>();
+
   constructor(
-    private readonly study: StudyService,
+    private readonly findUser: (id: string) => User | undefined,
+    private readonly clock: () => number,
     readonly enabled: boolean,
     private readonly lifetimeMs = 8 * 60 * 60 * 1000,
   ) {}
+
   private prune() {
     for (const [token, session] of this.sessions)
-      if (session.expires <= this.study.clock()) this.sessions.delete(token);
+      if (session.expires <= this.clock()) this.sessions.delete(token);
   }
   login(userId: string, previous?: string) {
     requireRule(this.enabled, 403, 'DEMO_DISABLED', 'Demonstration login disabled');
-    requireRule(this.study.user(userId), 404, 'USER_NOT_FOUND', 'User not found');
+    requireRule(this.findUser(userId), 404, 'USER_NOT_FOUND', 'User not found');
     this.prune();
     if (previous) this.sessions.delete(previous);
     requireRule(
@@ -25,13 +35,13 @@ export class DemoSessions {
       'Too many authentication sessions',
     );
     const token = randomBytes(32).toString('hex');
-    this.sessions.set(token, { userId, expires: this.study.clock() + this.lifetimeMs });
+    this.sessions.set(token, { userId, expires: this.clock() + this.lifetimeMs });
     return token;
   }
   resolve(token?: string) {
     this.prune();
     const session = token ? this.sessions.get(token) : undefined;
-    const user = session && this.study.user(session.userId);
+    const user = session && this.findUser(session.userId);
     requireRule(user, 401, 'AUTH_REQUIRED', 'Sign in first');
     return user;
   }

@@ -16,6 +16,7 @@ import {
 } from '@qiandao/contracts';
 import { StudyService } from './domain/study-service.ts';
 import { DemoSessions } from './auth/demo-sessions.ts';
+import type { IdentityProvider } from './auth/identity-provider.ts';
 import { DomainError, requireRule } from './domain/errors.ts';
 import { exportWorkbook } from './modules/reports/workbook.ts';
 
@@ -40,13 +41,25 @@ export type AppOptions = {
   demoEnabled?: boolean;
   secureCookies?: boolean;
   publicOrigin?: string;
+  /** Requests per minute per client address; raise it for trusted shared-address testing. */
+  rateLimitPerMinute?: number;
 };
 export function createApp(options: AppOptions = {}) {
   const study = options.study ?? new StudyService();
-  const auth = new DemoSessions(study, options.demoEnabled ?? false);
+  // Demonstration credential issuance stays a demo-only concern; current-user
+  // resolution goes through the replaceable IdentityProvider boundary.
+  const auth = new DemoSessions((id) => study.user(id), study.clock, options.demoEnabled ?? false);
+  const identity: IdentityProvider = auth;
   const app = express();
   app.disable('x-powered-by');
   const api = express.Router();
+  const rateLimit = options.rateLimitPerMinute ?? 300;
+  requireRule(
+    Number.isFinite(rateLimit) && rateLimit > 0,
+    500,
+    'INVALID_CONFIG',
+    'Invalid rate limit',
+  );
   const rate = new Map<string, { start: number; count: number }>();
   api.use((req, res, next) => {
     res.set({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
@@ -59,7 +72,7 @@ export function createApp(options: AppOptions = {}) {
       entry = { start: now, count: 0 };
       rate.set(key, entry);
     }
-    requireRule(++entry.count <= 300, 429, 'RATE_LIMIT', 'Too many requests');
+    requireRule(++entry.count <= rateLimit, 429, 'RATE_LIMIT', 'Too many requests');
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
       requireRule(
         req.get('X-QianDao-Request') === '1',
@@ -94,7 +107,7 @@ export function createApp(options: AppOptions = {}) {
     const { userId: actor } = loginInput.parse(req.body);
     const token = auth.login(actor, parseCookie(req));
     res.cookie(cookieName, token, { ...cookies, maxAge: 8 * 60 * 60 * 1000 });
-    success(res, auth.resolve(token));
+    success(res, identity.resolve(token));
   });
   api.post('/auth/logout', (req, res) => {
     auth.logout(parseCookie(req));
@@ -102,7 +115,7 @@ export function createApp(options: AppOptions = {}) {
     success(res, {});
   });
   api.use((req, res, next) => {
-    res.locals.actor = auth.resolve(parseCookie(req)).id;
+    res.locals.actor = identity.resolve(parseCookie(req)).id;
     next();
   });
   const actor = (res: Response): string => String(res.locals.actor);
@@ -230,7 +243,7 @@ export function createApp(options: AppOptions = {}) {
               return { bytes: file.buffer, mime: detected.mime };
             }),
           );
-          const current = auth.resolve(parseCookie(req));
+          const current = identity.resolve(parseCookie(req));
           requireRule(current.id === actor(res), 401, 'AUTH_REQUIRED', 'Session changed');
           requireRule(!req.aborted && !res.destroyed, 409, 'UPLOAD_ABORTED', 'Upload aborted');
           success(res, study.submitMakeup(current.id, sessionId, photos), 201);
@@ -257,7 +270,7 @@ export function createApp(options: AppOptions = {}) {
     const input = reportInput.parse(req.body);
     const report = study.report(actor(res), input.sessionIds);
     const bytes = await exportWorkbook(report);
-    const current = auth.resolve(parseCookie(req));
+    const current = identity.resolve(parseCookie(req));
     requireRule(
       current.id === actor(res) && current.role === 'admin',
       403,
