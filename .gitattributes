@@ -1,0 +1,9 @@
+* text=auto eol=lf
+
+# Preserve test fixture bytes, including binary image and workbook samples.
+**/fixtures/** -text
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.xlsx binary
