@@ -31,15 +31,15 @@ dependency security findings, and record exact outcomes.
 
 ## Validation matrix
 
-| Change | Applicable evidence |
-| --- | --- |
-| Documentation | Repository check, semantic review, links and Git whitespace |
-| Code or contracts | Formatting, lint, types, tests and build |
-| Authorization and state | Positive and negative API tests, concurrent mutations |
-| QR and time | Controlled clock, expiry, revocation, multiple users |
-| Photo uploads | Ownership, signatures, limits, concurrency, memory |
-| Reports | Parse actual XLSX worksheet cells and counts |
-| UI | Independent browser contexts, errors and resource cleanup |
+| Change                  | Applicable evidence                                         |
+| ----------------------- | ----------------------------------------------------------- |
+| Documentation           | Repository check, semantic review, links and Git whitespace |
+| Code or contracts       | Formatting, lint, types, tests and build                    |
+| Authorization and state | Positive and negative API tests, concurrent mutations       |
+| QR and time             | Controlled clock, expiry, revocation, multiple users        |
+| Photo uploads           | Ownership, signatures, limits, concurrency, memory          |
+| Reports                 | Parse actual XLSX worksheet cells and counts                |
+| UI                      | Independent browser contexts, errors and resource cleanup   |
 
 See [implementation checkpoint](../implementation-checkpoint.md) for authored
 coverage and outstanding verification. Never report unexecuted checks as passed.

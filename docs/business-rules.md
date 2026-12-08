@@ -4,17 +4,17 @@ The following are implemented design rules, pending executable verification.
 Refer to [Issue #1](https://github.com/Technovicii/QianDao/issues/1) for the full
 contract.
 
-| Domain | Invariants |
-| --- | --- |
-| Identity | Resolve the role from server state; promotion preserves participation. |
-| Session | Snapshot participant IDs; validate UTC time windows. |
-| Attendance | One record per participant/session; settle pending to absent after end. |
-| QR | Shared opaque token, time limit, rotation and immediate revocation on closure. |
-| Leave | Pending does not change attendance; review cannot target one's own request. |
-| Makeup | Ended session and effective approved leave are required; evidence is not verified completion. |
+| Domain      | Invariants                                                                                                    |
+| ----------- | ------------------------------------------------------------------------------------------------------------- |
+| Identity    | Resolve the role from server state; promotion preserves participation.                                        |
+| Session     | Snapshot participant IDs; validate UTC time windows.                                                          |
+| Attendance  | One record per participant/session; settle pending to absent after end.                                       |
+| QR          | Shared opaque token, time limit, rotation and immediate revocation on closure.                                |
+| Leave       | Pending does not change attendance; review cannot target one's own request.                                   |
+| Makeup      | Ended session and effective approved leave are required; evidence is not verified completion.                 |
 | Corrections | Record operator, reason and before/after states; cancel pending requests and invalidate conflicting evidence. |
-| Reports | Settle before export; deduplicate selections, use text identifiers and N/A for nonparticipants. |
-| Photos | Authenticated bounded memory upload, file signatures and owner/admin access. |
+| Reports     | Settle before export; deduplicate selections, use text identifiers and N/A for nonparticipants.               |
+| Photos      | Authenticated bounded memory upload, file signatures and owner/admin access.                                  |
 
 Normal transitions are pending to present after check-in, pending to leave
 after approval, and pending to absent after settlement. Late approval may

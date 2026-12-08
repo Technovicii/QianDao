@@ -17,7 +17,10 @@ for (const width of [320, 390, 768, 1440]) {
     const fitsViewport = () =>
       page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
     expect(await fitsViewport()).toBe(true);
-    await page.getByRole('navigation', { name: '主要导航' }).getByRole('link', { name: '扫码签到' }).click();
+    await page
+      .getByRole('navigation', { name: '主要导航' })
+      .getByRole('link', { name: '扫码签到' })
+      .click();
     await expect(page.getByRole('heading', { name: '扫码签到' })).toBeVisible();
     await expect(page.getByRole('button', { name: '开启摄像头' })).toBeVisible();
     expect(await fitsViewport()).toBe(true);
@@ -44,6 +47,8 @@ test('administrator navigation preserves all five workspaces on mobile', async (
     await button.click();
     await expect(button).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
+    ).toBe(true);
   }
 });

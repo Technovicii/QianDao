@@ -9,9 +9,15 @@ async function login(page: Page, id: string) {
 function shanghai(time: number) {
   return new Date(time + 8 * 3600000).toISOString().slice(0, 16);
 }
-test('independent student and admin check-in, leave review, promotion and report', async ({ browser }) => {
-  const adminContext = await browser.newContext(), studentContext = await browser.newContext(), otherContext = await browser.newContext();
-  const admin = await adminContext.newPage(), student = await studentContext.newPage(), other = await otherContext.newPage();
+test('independent student and admin check-in, leave review, promotion and report', async ({
+  browser,
+}) => {
+  const adminContext = await browser.newContext(),
+    studentContext = await browser.newContext(),
+    otherContext = await browser.newContext();
+  const admin = await adminContext.newPage(),
+    student = await studentContext.newPage(),
+    other = await otherContext.newPage();
   await login(admin, 'admin');
   await expect(admin.getByRole('heading', { name: '管理中心' })).toBeVisible();
   const now = Date.now();
@@ -39,13 +45,13 @@ test('independent student and admin check-in, leave review, promotion and report
   await expect(other.getByText('请假申请已提交。')).toBeVisible();
   await admin.getByRole('button', { name: '请假审批' }).click();
   await expect(admin.getByText('E2E leave')).toBeVisible();
-  admin.once('dialog', dialog => dialog.accept());
+  admin.once('dialog', (dialog) => dialog.accept());
   await admin.getByRole('button', { name: '批准', exact: true }).click();
   await expect(admin.getByText('审批已完成。')).toBeVisible();
   await other.getByRole('button', { name: '刷新' }).click();
   await expect(other.getByText('E2E study · 已批准')).toBeVisible();
   await admin.getByRole('button', { name: '用户管理' }).click();
-  admin.once('dialog', dialog => dialog.accept());
+  admin.once('dialog', (dialog) => dialog.accept());
   await admin.getByRole('button', { name: '授予管理员' }).first().click();
   await expect(admin.getByText('已授予管理员权限。')).toBeVisible();
   await admin.getByRole('button', { name: '历史与导出' }).click();
@@ -59,7 +65,11 @@ test('T39: camera failure is visible and navigation is possible', async ({ page 
   await login(page, 'student-3');
   await page.getByRole('link', { name: '扫码签到' }).first().click();
   await page.evaluate(() => {
-    Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: async () => { throw new DOMException('Denied', 'NotAllowedError'); } });
+    Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
+      value: async () => {
+        throw new DOMException('Denied', 'NotAllowedError');
+      },
+    });
   });
   await page.getByRole('button', { name: '开启摄像头' }).click();
   await expect(page.getByRole('alert')).toContainText('无法开启摄像头');

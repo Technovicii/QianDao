@@ -6,7 +6,13 @@ describe('domain state and resource invariants', () => {
     let now = 100000;
     const study = new StudyService({ clock: () => now, rotationMs: 15000, tokenLifetimeMs: 20000 });
     const date = (value: number) => new Date(value).toISOString();
-    const session = study.createSession('admin', { title: 'Session', startAt: date(now), endAt: date(now + 60000), checkInStartAt: date(now - 1000), checkInEndAt: date(now + 50000) });
+    const session = study.createSession('admin', {
+      title: 'Session',
+      startAt: date(now),
+      endAt: date(now + 60000),
+      checkInStartAt: date(now - 1000),
+      checkInEndAt: date(now + 50000),
+    });
     study.setCheckIn('admin', session.id, true);
     const first = study.token('admin', session.id).token;
     now += 15000;
@@ -24,7 +30,8 @@ describe('domain state and resource invariants', () => {
     const study = new StudyService({ imageBudget: 100 });
     const release = study.reserveUpload(90);
     expect(() => study.reserveUpload(11)).toThrow();
-    release(); release();
+    release();
+    release();
     const full = study.reserveUpload(100);
     expect(() => study.reserveUpload(1)).toThrow();
     full();
@@ -34,10 +41,20 @@ describe('domain state and resource invariants', () => {
     let now = 100000;
     const study = new StudyService({ clock: () => now });
     const date = (value: number) => new Date(value).toISOString();
-    const session = study.createSession('admin', { title: 'Session', startAt: date(now), endAt: date(now + 60000), checkInStartAt: date(now), checkInEndAt: date(now + 50000) });
+    const session = study.createSession('admin', {
+      title: 'Session',
+      startAt: date(now),
+      endAt: date(now + 60000),
+      checkInStartAt: date(now),
+      checkInEndAt: date(now + 50000),
+    });
     study.correct('admin', session.id, 'student-1', 'leave', 'Manual');
     now += 60001;
-    expect(() => study.submitMakeup('student-1', session.id, [{ bytes: Buffer.from('test'), mime: 'image/png' }])).toThrow();
+    expect(() =>
+      study.submitMakeup('student-1', session.id, [
+        { bytes: Buffer.from('test'), mime: 'image/png' },
+      ]),
+    ).toThrow();
     expect(study.myAttendance('student-1')[0].status).toBe('leave');
   });
 });

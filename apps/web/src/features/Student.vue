@@ -1,96 +1,242 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
-import type { StudySession, AttendanceRecord, LeaveRequest, MakeupRecord, User } from '@qiandao/contracts';
+import type {
+  StudySession,
+  AttendanceRecord,
+  LeaveRequest,
+  MakeupRecord,
+  User,
+} from '@qiandao/contracts';
 import { currentUser, dateTime, request, statusLabel, errorText } from '../api/client.ts';
 
-const sessions = ref<StudySession[]>([]), attendance = ref<AttendanceRecord[]>([]), leaves = ref<LeaveRequest[]>([]), makeups = ref<MakeupRecord[]>([]);
-const loading = ref(true), busy = ref(false), error = ref(''), feedback = ref('');
-const leaveSession = ref(''), reason = ref(''), makeupSession = ref('');
-const photos = ref<File[]>([]), previews = ref<string[]>([]);
-const status = (id: string) => attendance.value.find(a => a.sessionId === id)?.status;
+const sessions = ref<StudySession[]>([]),
+  attendance = ref<AttendanceRecord[]>([]),
+  leaves = ref<LeaveRequest[]>([]),
+  makeups = ref<MakeupRecord[]>([]);
+const loading = ref(true),
+  busy = ref(false),
+  error = ref(''),
+  feedback = ref('');
+const leaveSession = ref(''),
+  reason = ref(''),
+  makeupSession = ref('');
+const photos = ref<File[]>([]),
+  previews = ref<string[]>([]);
+const status = (id: string) => attendance.value.find((a) => a.sessionId === id)?.status;
 const personalCounts = computed(() => ({
-  present: attendance.value.filter(a => a.status === 'present').length,
-  leave: attendance.value.filter(a => a.status === 'leave').length,
-  absent: attendance.value.filter(a => a.status === 'absent').length,
-  pending: attendance.value.filter(a => a.status === 'pending').length,
+  present: attendance.value.filter((a) => a.status === 'present').length,
+  leave: attendance.value.filter((a) => a.status === 'leave').length,
+  absent: attendance.value.filter((a) => a.status === 'absent').length,
+  pending: attendance.value.filter((a) => a.status === 'pending').length,
 }));
-const sessionTitle = (id: string) => sessions.value.find(s => s.id === id)?.title ?? id;
-const leaveOptions = computed(() => sessions.value.filter(s => s.participantIds.includes(currentUser.value?.id ?? '') && Date.parse(s.endAt) > Date.now() && status(s.id) === 'pending' && !leaves.value.some(l => l.sessionId === s.id && (l.status === 'pending' || l.effective))));
-const makeupOptions = computed(() => sessions.value.filter(s => Date.parse(s.endAt) <= Date.now() && status(s.id) === 'leave' && leaves.value.some(l => l.sessionId === s.id && l.effective) && !makeups.value.some(m => m.sessionId === s.id && m.effective)));
+const sessionTitle = (id: string) => sessions.value.find((s) => s.id === id)?.title ?? id;
+const leaveOptions = computed(() =>
+  sessions.value.filter(
+    (s) =>
+      s.participantIds.includes(currentUser.value?.id ?? '') &&
+      Date.parse(s.endAt) > Date.now() &&
+      status(s.id) === 'pending' &&
+      !leaves.value.some((l) => l.sessionId === s.id && (l.status === 'pending' || l.effective)),
+  ),
+);
+const makeupOptions = computed(() =>
+  sessions.value.filter(
+    (s) =>
+      Date.parse(s.endAt) <= Date.now() &&
+      status(s.id) === 'leave' &&
+      leaves.value.some((l) => l.sessionId === s.id && l.effective) &&
+      !makeups.value.some((m) => m.sessionId === s.id && m.effective),
+  ),
+);
 async function refresh() {
-  loading.value = true; error.value = '';
+  loading.value = true;
+  error.value = '';
   try {
     const identity = await request<User>('/auth/me');
     if (currentUser.value?.id === identity.id) currentUser.value = identity;
     [sessions.value, attendance.value, leaves.value, makeups.value] = await Promise.all([
-      request<StudySession[]>('/sessions'), request<AttendanceRecord[]>('/attendance/me'), request<LeaveRequest[]>('/leave-requests/me'), request<MakeupRecord[]>('/makeups/me'),
+      request<StudySession[]>('/sessions'),
+      request<AttendanceRecord[]>('/attendance/me'),
+      request<LeaveRequest[]>('/leave-requests/me'),
+      request<MakeupRecord[]>('/makeups/me'),
     ]);
-  } catch (e) { error.value = errorText(e); }
-  finally { loading.value = false; }
+  } catch (e) {
+    error.value = errorText(e);
+  } finally {
+    loading.value = false;
+  }
 }
 onMounted(refresh);
-function clearPhotos() { previews.value.forEach(url => URL.revokeObjectURL(url)); previews.value = []; photos.value = []; }
+function clearPhotos() {
+  previews.value.forEach((url) => URL.revokeObjectURL(url));
+  previews.value = [];
+  photos.value = [];
+}
 onUnmounted(clearPhotos);
 function selectPhotos(event: Event) {
   clearPhotos();
   photos.value = Array.from((event.target as HTMLInputElement).files ?? []);
-  previews.value = photos.value.map(file => URL.createObjectURL(file));
+  previews.value = photos.value.map((file) => URL.createObjectURL(file));
 }
 async function submitLeave() {
-  busy.value = true; error.value = ''; feedback.value = '';
+  busy.value = true;
+  error.value = '';
+  feedback.value = '';
   try {
-    await request('/leave-requests', 'POST', { sessionId: leaveSession.value, reason: reason.value });
-    reason.value = ''; leaveSession.value = ''; feedback.value = '请假申请已提交。'; await refresh();
-  } catch (e) { error.value = errorText(e); }
-  finally { busy.value = false; }
+    await request('/leave-requests', 'POST', {
+      sessionId: leaveSession.value,
+      reason: reason.value,
+    });
+    reason.value = '';
+    leaveSession.value = '';
+    feedback.value = '请假申请已提交。';
+    await refresh();
+  } catch (e) {
+    error.value = errorText(e);
+  } finally {
+    busy.value = false;
+  }
 }
 async function submitMakeup() {
-  busy.value = true; error.value = ''; feedback.value = '';
+  busy.value = true;
+  error.value = '';
+  feedback.value = '';
   try {
-    const form = new FormData(); photos.value.forEach(photo => form.append('photos', photo));
+    const form = new FormData();
+    photos.value.forEach((photo) => form.append('photos', photo));
     await request('/makeups?sessionId=' + encodeURIComponent(makeupSession.value), 'POST', form);
-    clearPhotos(); makeupSession.value = ''; feedback.value = '补自习凭证已收到，尚不代表实际完成已获核验。'; await refresh();
-  } catch (e) { error.value = errorText(e); }
-  finally { busy.value = false; }
+    clearPhotos();
+    makeupSession.value = '';
+    feedback.value = '补自习凭证已收到，尚不代表实际完成已获核验。';
+    await refresh();
+  } catch (e) {
+    error.value = errorText(e);
+  } finally {
+    busy.value = false;
+  }
 }
 </script>
 <template>
   <section class="page-intro student-intro">
-    <div class="intro-content"><p class="eyebrow">01 / MY STUDY</p><h1>我的自习</h1><p class="muted">查看自习安排和个人记录</p><div class="actions"><RouterLink class="action" to="/check-in">扫码签到</RouterLink><button class="secondary" :disabled="loading || busy" @click="refresh">刷新</button></div></div>
+    <div class="intro-content">
+      <p class="eyebrow">01 / MY STUDY</p>
+      <h1>我的自习</h1>
+      <p class="muted">查看自习安排和个人记录</p>
+      <div class="actions">
+        <RouterLink class="action" to="/check-in">扫码签到</RouterLink
+        ><button class="secondary" :disabled="loading || busy" @click="refresh">刷新</button>
+      </div>
+    </div>
     <div v-if="!loading && !error" class="personal-summary stats" aria-label="个人考勤记录统计">
-      <div v-for="key in (['present', 'leave', 'absent', 'pending'] as const)" :key="key" :data-status="key"><strong>{{ personalCounts[key] }}</strong>{{ statusLabel[key] }}</div>
+      <div
+        v-for="key in ['present', 'leave', 'absent', 'pending'] as const"
+        :key="key"
+        :data-status="key"
+      >
+        <strong>{{ personalCounts[key] }}</strong>{{ statusLabel[key] }}
+      </div>
     </div>
   </section>
-  <p v-if="loading" class="loading-state" role="status">正在加载…</p><p v-if="error" role="alert" class="error">{{ error }}</p><p v-if="feedback" role="status" class="success">{{ feedback }}</p>
+  <p v-if="loading" class="loading-state" role="status">正在加载…</p>
+  <p v-if="error" role="alert" class="error">{{ error }}</p>
+  <p v-if="feedback" role="status" class="success">{{ feedback }}</p>
   <section class="panel">
-    <div class="section-heading"><div><p class="eyebrow">SCHEDULE</p><h2>自习安排</h2></div><span v-if="!loading" class="section-count">{{ sessions.length }} 场</span></div>
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">SCHEDULE</p>
+        <h2>自习安排</h2>
+      </div>
+      <span v-if="!loading" class="section-count">{{ sessions.length }} 场</span>
+    </div>
     <p v-if="!sessions.length && !loading" class="muted">暂无自习安排。</p>
     <article v-for="session in sessions" :key="session.id" class="record">
-      <div class="heading"><strong>{{ session.title }}</strong><span class="tag" :data-status="status(session.id)">{{ statusLabel[status(session.id) ?? ''] ?? '不参与' }}</span></div>
+      <div class="heading">
+        <strong>{{ session.title }}</strong><span class="tag" :data-status="status(session.id)">{{
+          statusLabel[status(session.id) ?? ''] ?? '不参与'
+        }}</span>
+      </div>
       <p>{{ dateTime(session.startAt) }} 至 {{ dateTime(session.endAt) }}</p>
-      <p class="muted">签到时段：{{ dateTime(session.checkInStartAt) }} 至 {{ dateTime(session.checkInEndAt) }} · {{ session.checkInEnabled ? '已开启' : '未开启' }}</p>
+      <p class="muted">
+        签到时段：{{ dateTime(session.checkInStartAt) }} 至 {{ dateTime(session.checkInEndAt) }} ·
+        {{ session.checkInEnabled ? '已开启' : '未开启' }}
+      </p>
     </article>
   </section>
   <div class="columns">
-    <section class="panel"><p class="eyebrow">LEAVE</p><h2>请假申请</h2>
+    <section class="panel">
+      <p class="eyebrow">LEAVE</p>
+      <h2>请假申请</h2>
       <p v-if="!leaveOptions.length" class="muted">暂无可申请的自习。</p>
       <form v-else @submit.prevent="submitLeave">
-        <label>自习<select v-model="leaveSession" required><option disabled value="">请选择</option><option v-for="s in leaveOptions" :key="s.id" :value="s.id">{{ s.title }}</option></select></label>
-        <label>请假原因<textarea v-model="reason" maxlength="500" required rows="3"></textarea></label><button :disabled="busy">提交请假</button>
+        <label
+          >自习<select v-model="leaveSession" required>
+            <option disabled value="">请选择</option>
+            <option v-for="s in leaveOptions" :key="s.id" :value="s.id">{{ s.title }}</option>
+          </select></label
+        >
+        <label
+          >请假原因<textarea v-model="reason" maxlength="500" required rows="3"></textarea></label
+        ><button :disabled="busy">提交请假</button>
       </form>
-      <h3>申请记录</h3><p v-if="!leaves.length" class="muted">暂无申请。</p>
-      <article v-for="leave in leaves" :key="leave.id" class="record"><strong>{{ sessionTitle(leave.sessionId) }} · {{ statusLabel[leave.status] }}</strong><p>{{ leave.reason }}</p><p v-if="leave.reviewComment">审批意见：{{ leave.reviewComment }}</p><p v-if="leave.status === 'approved' && !leave.effective">历史审批，当前已失效</p></article>
+      <h3>申请记录</h3>
+      <p v-if="!leaves.length" class="muted">暂无申请。</p>
+      <article v-for="leave in leaves" :key="leave.id" class="record">
+        <strong>{{ sessionTitle(leave.sessionId) }} · {{ statusLabel[leave.status] }}</strong>
+        <p>{{ leave.reason }}</p>
+        <p v-if="leave.reviewComment">审批意见：{{ leave.reviewComment }}</p>
+        <p v-if="leave.status === 'approved' && !leave.effective">历史审批，当前已失效</p>
+      </article>
     </section>
-    <section class="panel"><p class="eyebrow">MAKEUP</p><h2>补自习</h2>
+    <section class="panel">
+      <p class="eyebrow">MAKEUP</p>
+      <h2>补自习</h2>
       <p v-if="!makeupOptions.length" class="muted">暂无符合条件的自习。</p>
       <form v-else @submit.prevent="submitMakeup">
-        <label>已结束且请假获批的自习<select v-model="makeupSession" required><option disabled value="">请选择</option><option v-for="s in makeupOptions" :key="s.id" :value="s.id">{{ s.title }}</option></select></label>
-        <label>照片（1–3 张，每张最多 5 MB）<input type="file" accept="image/jpeg,image/png,image/webp" multiple required @change="selectPhotos" /></label>
-        <div class="photos"><img v-for="url in previews" :key="url" :src="url" alt="待上传照片预览" /></div>
-        <button :disabled="busy || !photos.length || photos.length > 3 || photos.some(p => p.size > 5 * 1024 * 1024)">提交凭证</button>
+        <label
+          >已结束且请假获批的自习<select v-model="makeupSession" required>
+            <option disabled value="">请选择</option>
+            <option v-for="s in makeupOptions" :key="s.id" :value="s.id">{{ s.title }}</option>
+          </select></label
+        >
+        <label
+          >照片（1–3 张，每张最多 5 MB）<input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            multiple
+            required
+            @change="selectPhotos"
+        /></label>
+        <div class="photos">
+          <img v-for="url in previews" :key="url" :src="url" alt="待上传照片预览" />
+        </div>
+        <button
+          :disabled="
+            busy ||
+            !photos.length ||
+            photos.length > 3 ||
+            photos.some((p) => p.size > 5 * 1024 * 1024)
+          "
+        >
+          提交凭证
+        </button>
       </form>
-      <h3>提交记录</h3><p v-if="!makeups.length" class="muted">暂无记录。</p>
-      <article v-for="makeup in makeups" :key="makeup.id" class="record"><strong>{{ sessionTitle(makeup.sessionId) }}</strong><p>{{ dateTime(makeup.submittedAt) }} · {{ makeup.effective ? '凭证已收到' : '历史凭证，当前失效' }}</p><div class="photos"><img v-for="id in makeup.imageIds" :key="id" :src="'/api/v1/makeups/' + makeup.id + '/images/' + id" alt="补自习凭证" /></div></article>
+      <h3>提交记录</h3>
+      <p v-if="!makeups.length" class="muted">暂无记录。</p>
+      <article v-for="makeup in makeups" :key="makeup.id" class="record">
+        <strong>{{ sessionTitle(makeup.sessionId) }}</strong>
+        <p>
+          {{ dateTime(makeup.submittedAt) }} ·
+          {{ makeup.effective ? '凭证已收到' : '历史凭证，当前失效' }}
+        </p>
+        <div class="photos">
+          <img
+            v-for="id in makeup.imageIds"
+            :key="id"
+            :src="'/api/v1/makeups/' + makeup.id + '/images/' + id"
+            alt="补自习凭证"
+          />
+        </div>
+      </article>
     </section>
   </div>
 </template>
