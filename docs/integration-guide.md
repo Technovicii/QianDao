@@ -3,15 +3,15 @@
 Host integration is out of scope. The standalone Vue UI is not a required
 dependency of the eventual mini-program.
 
-| Current owner | Future replacement obligation |
-| --- | --- |
-| DemoSessions | Resolve a real host-authenticated user; remove the demo selector and cookie issuance. |
-| StudyService user directory | Map stable host IDs, authoritative roles and participation separately. |
-| StudyService session and attendance Maps | Persist participant snapshots, uniqueness, settlement and corrections. |
-| StudyService leave and makeup Maps | Preserve effective versus historical decisions and atomic transitions. |
-| StudyService photo storage | Use authorized host storage; preserve content validation, limits and evidence access. |
-| REST API | Preserve DTOs, errors, resource ownership and versioned routes. |
-| Vue views | Native mini-program navigation, QR scanning and image upload. |
+| Current owner                            | Future replacement obligation                                                         |
+| ---------------------------------------- | ------------------------------------------------------------------------------------- |
+| DemoSessions                             | Resolve a real host-authenticated user; remove the demo selector and cookie issuance. |
+| StudyService user directory              | Map stable host IDs, authoritative roles and participation separately.                |
+| StudyService session and attendance Maps | Persist participant snapshots, uniqueness, settlement and corrections.                |
+| StudyService leave and makeup Maps       | Preserve effective versus historical decisions and atomic transitions.                |
+| StudyService photo storage               | Use authorized host storage; preserve content validation, limits and evidence access. |
+| REST API                                 | Preserve DTOs, errors, resource ownership and versioned routes.                       |
+| Vue views                                | Native mini-program navigation, QR scanning and image upload.                         |
 
 The current service owns concrete Maps; extract narrow replaceable interfaces
 before integrating persistent host infrastructure. Do not expose mutable

@@ -1,7 +1,7 @@
 ---
 name: Implementation task
 about: Propose a bounded, verifiable engineering change
-title: ""
+title: ''
 ---
 
 ## Objective

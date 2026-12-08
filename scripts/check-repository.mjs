@@ -8,7 +8,9 @@ const root = execFileSync('git', ['rev-parse', '--show-toplevel'], {
 const tracked = execFileSync('git', ['ls-files', '-z'], {
   cwd: root,
   encoding: 'utf8',
-}).split('\0').filter(Boolean);
+})
+  .split('\0')
+  .filter(Boolean);
 const required = [
   'README.md',
   'AGENTS.md',
@@ -59,9 +61,13 @@ for (const path of documents) {
       try {
         const destination = resolve(root, dirname(path), decodeURIComponent(target));
         const location = relative(root, destination);
-        const outside = location === '..' || location.startsWith('../') ||
-          location.startsWith('..\\') || isAbsolute(location);
-        if (outside || !existsSync(destination)) errors.push(`Invalid local link: ${path} -> ${target}`);
+        const outside =
+          location === '..' ||
+          location.startsWith('../') ||
+          location.startsWith('..\\') ||
+          isAbsolute(location);
+        if (outside || !existsSync(destination))
+          errors.push(`Invalid local link: ${path} -> ${target}`);
       } catch {
         errors.push(`Invalid link encoding: ${path} -> ${target}`);
       }

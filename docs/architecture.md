@@ -3,17 +3,17 @@
 Status: implementation candidate; not yet runtime-verified.
 The authoritative scope is [Issue #1](https://github.com/Technovicii/QianDao/issues/1).
 
-| Location | Responsibility |
-| --- | --- |
-| `apps/web/src/features` | Student, administrator and scanner views |
-| `apps/web/src/api` | Typed HTTP client and current identity |
-| `apps/server/src/app.ts` | Express REST routing, request validation, authorization middleware and upload boundary |
-| `apps/server/src/domain` | Single-process authoritative state transitions and memory accounting |
-| `apps/server/src/auth` | Opaque temporary demo identity sessions |
-| `apps/server/src/modules/reports` | XLSX serialization of a settled report snapshot |
-| `packages/contracts/src` | Shared DTO types and Zod request schemas |
-| `tests/integration` | Express API, resource ownership and workbook tests |
-| `tests/e2e` | Browser workflow tests |
+| Location                          | Responsibility                                                                         |
+| --------------------------------- | -------------------------------------------------------------------------------------- |
+| `apps/web/src/features`           | Student, administrator and scanner views                                               |
+| `apps/web/src/api`                | Typed HTTP client and current identity                                                 |
+| `apps/server/src/app.ts`          | Express REST routing, request validation, authorization middleware and upload boundary |
+| `apps/server/src/domain`          | Single-process authoritative state transitions and memory accounting                   |
+| `apps/server/src/auth`            | Opaque temporary demo identity sessions                                                |
+| `apps/server/src/modules/reports` | XLSX serialization of a settled report snapshot                                        |
+| `packages/contracts/src`          | Shared DTO types and Zod request schemas                                               |
+| `tests/integration`               | Express API, resource ownership and workbook tests                                     |
+| `tests/e2e`                       | Browser workflow tests                                                                 |
 
 The web client uses HTTP exclusively. It does not authorize business operations.
 StudyService keeps private Maps and centralizes synchronous changes spanning

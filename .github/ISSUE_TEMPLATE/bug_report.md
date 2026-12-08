@@ -1,7 +1,7 @@
 ---
 name: Bug report
 about: Report a reproducible defect
-title: ""
+title: ''
 ---
 
 ## Observed behavior

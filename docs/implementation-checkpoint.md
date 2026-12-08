@@ -11,16 +11,16 @@ The original MIT license is unchanged.
 
 ## Verification evidence
 
-| Check | Result |
-| --- | --- |
-| Node.js availability | Node 22.16.0 in the authoring environment |
-| npm availability | npm 10.9.2 |
-| GitHub Git transport | DNS resolution failed |
-| npm registry access | DNS resolution failed |
-| Dependency installation / lockfile | Not completed |
-| Formatter / lint / TypeScript / build | Not executed |
-| Vitest / Supertest / Playwright | Authored, not executed |
-| Real mobile device | Not tested |
+| Check                                 | Result                                    |
+| ------------------------------------- | ----------------------------------------- |
+| Node.js availability                  | Node 22.16.0 in the authoring environment |
+| npm availability                      | npm 10.9.2                                |
+| GitHub Git transport                  | DNS resolution failed                     |
+| npm registry access                   | DNS resolution failed                     |
+| Dependency installation / lockfile    | Not completed                             |
+| Formatter / lint / TypeScript / build | Not executed                              |
+| Vitest / Supertest / Playwright       | Authored, not executed                    |
+| Real mobile device                    | Not tested                                |
 
 No application tests are reported as passing, failing or skipped; all authored
 application tests remain unexecuted. The PR is a draft checkpoint, not a claim

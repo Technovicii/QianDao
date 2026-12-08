@@ -3,11 +3,10 @@
 ## Implementation checkpoint
 
 - This is a substantial implementation candidate, not an accepted delivery.
-  Dependency installation, package lockfile generation, formatting, linting,
-  strict type checks, browser tests and production build have not been verified.
+  A lockfile has been generated in CI and committed; clean-checkout verification
+  and the full acceptance matrix must pass for the candidate revision.
 - The authoring environment could not resolve GitHub or npm registry hosts.
-  The provisional CI uses npm install to permit initial verification. Replace
-  it with npm ci after generating and committing the lockfile.
+  CI supplies executable evidence; do not infer success from an earlier revision.
 - The exact T01–T45 acceptance matrix and additional regressions are not fully
   exercised. See [implementation checkpoint](implementation-checkpoint.md).
 - Individual replaceable storage and identity-provider interfaces are not

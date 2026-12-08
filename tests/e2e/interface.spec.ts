@@ -17,7 +17,10 @@ for (const width of [320, 390, 768, 1440]) {
     const fitsViewport = () =>
       page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
     expect(await fitsViewport()).toBe(true);
-    await page.getByRole('navigation', { name: '主要导航' }).getByRole('link', { name: '扫码签到' }).click();
+    await page
+      .getByRole('navigation', { name: '主要导航' })
+      .getByRole('link', { name: '扫码签到' })
+      .click();
     await expect(page.getByRole('heading', { name: '扫码签到' })).toBeVisible();
     await expect(page.getByRole('button', { name: '开启摄像头' })).toBeVisible();
     expect(await fitsViewport()).toBe(true);
@@ -46,7 +49,9 @@ test('administrator navigation preserves all five workspaces on mobile', async (
     await button.click();
     await expect(button).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
+    ).toBe(true);
   }
 });
 
@@ -61,8 +66,15 @@ for (const width of [320, 390, 768, 1440]) {
       try {
         const page = await context.newPage();
         const capture = async (name: string) => {
-          expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
-          await page.screenshot({ path: testInfo.outputPath(`${colorScheme}-${name}.png`), fullPage: true });
+          expect(
+            await page.evaluate(
+              () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+            ),
+          ).toBe(true);
+          await page.screenshot({
+            path: testInfo.outputPath(`${colorScheme}-${name}.png`),
+            fullPage: true,
+          });
         };
         await page.goto('/');
         await expect(page.getByRole('heading', { name: '选择演示身份' })).toBeVisible();
@@ -72,13 +84,19 @@ for (const width of [320, 390, 768, 1440]) {
         await expect(page.getByRole('heading', { name: '我的自习' })).toBeVisible();
         await expect(page.getByRole('heading', { name: '自习安排' })).toBeVisible();
         await capture('student');
-        await page.getByRole('navigation', { name: '主要导航' }).getByRole('link', { name: '扫码签到' }).click();
+        await page
+          .getByRole('navigation', { name: '主要导航' })
+          .getByRole('link', { name: '扫码签到' })
+          .click();
         await expect(page.getByRole('heading', { name: '扫码签到' })).toBeVisible();
         await capture('scanner');
         await page.getByRole('button', { name: '退出', exact: true }).click();
         await page.getByLabel('演示用户').selectOption('admin');
         await page.getByRole('button', { name: '进入系统' }).click();
-        await page.getByRole('navigation', { name: '主要导航' }).getByRole('link', { name: '管理中心' }).click();
+        await page
+          .getByRole('navigation', { name: '主要导航' })
+          .getByRole('link', { name: '管理中心' })
+          .click();
         const navigation = page.getByRole('navigation', { name: '管理功能' });
         for (const [name, heading, file] of [
           ['自习与考勤', '动态二维码', 'admin-sessions'],
@@ -114,7 +132,9 @@ test('ambient animation can be paused and reduced motion is static', async ({ pa
   await expect(paused).toBeHidden();
 });
 
-test('projection shares the live QR and exits by keyboard without losing focus', async ({ page }, testInfo) => {
+test('projection shares the live QR and exits by keyboard without losing focus', async ({
+  page,
+}, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
   await page.getByLabel('演示用户').selectOption('admin');
@@ -139,7 +159,9 @@ test('projection shares the live QR and exits by keyboard without losing focus',
   const projection = page.getByRole('dialog', { name: 'Projection demonstration' });
   await expect(projection).toBeVisible();
   await expect(projection.getByRole('button', { name: '退出投影' })).toBeFocused();
-  expect(await projection.getByAltText('投影签到二维码').getAttribute('src')).toBe(await inlineCode.getAttribute('src'));
+  expect(await projection.getByAltText('投影签到二维码').getAttribute('src')).toBe(
+    await inlineCode.getAttribute('src'),
+  );
   await page.screenshot({ path: testInfo.outputPath('projection-desktop.png') });
   await page.keyboard.press('Escape');
   await expect(projection).toBeHidden();
@@ -148,7 +170,7 @@ test('projection shares the live QR and exits by keyboard without losing focus',
   await open.click();
   await expect(projection).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('projection-mobile.png') });
-  page.once('dialog', dialog => dialog.accept());
+  page.once('dialog', (dialog) => dialog.accept());
   await projection.getByRole('button', { name: '关闭签到' }).click();
   await expect(projection.getByText('签到已关闭')).toBeVisible();
   await expect(projection.getByAltText('投影签到二维码')).toHaveCount(0);
@@ -157,7 +179,9 @@ test('projection shares the live QR and exits by keyboard without losing focus',
   await expect(page.locator('.qr-panel .session-switch')).toHaveText('签到开关未开启');
 });
 
-test('motion indicator aligns after rapid selection, resize and reduced motion', async ({ page }) => {
+test('motion indicator aligns after rapid selection, resize and reduced motion', async ({
+  page,
+}) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
@@ -169,21 +193,30 @@ test('motion indicator aligns after rapid selection, resize and reduced motion',
   await nav.getByRole('button', { name: '请假审批' }).click();
   await nav.getByRole('button', { name: '用户管理' }).click();
   await nav.getByRole('button', { name: '历史与导出' }).click();
-  await expect(nav.getByRole('button', { name: '历史与导出' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(nav.getByRole('button', { name: '历史与导出' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await expect(page.getByRole('heading', { name: '历史与导出', exact: true })).toBeVisible();
-  const aligned = () => nav.evaluate(element => {
-    const active = element.querySelector('button.active')?.getBoundingClientRect();
-    const surface = element.querySelector('.motion-indicator')?.getBoundingClientRect();
-    return !!active && !!surface && Math.abs(active.x - surface.x) < 2 &&
-      Math.abs(active.y - surface.y) < 2 && Math.abs(active.width - surface.width) < 2 &&
-      Math.abs(active.height - surface.height) < 2;
-  });
+  const aligned = () =>
+    nav.evaluate((element) => {
+      const active = element.querySelector('button.active')?.getBoundingClientRect();
+      const surface = element.querySelector('.motion-indicator')?.getBoundingClientRect();
+      return (
+        !!active &&
+        !!surface &&
+        Math.abs(active.x - surface.x) < 2 &&
+        Math.abs(active.y - surface.y) < 2 &&
+        Math.abs(active.width - surface.width) < 2 &&
+        Math.abs(active.height - surface.height) < 2
+      );
+    });
   await expect.poll(aligned).toBe(true);
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect.poll(aligned).toBe(true);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await nav.getByRole('button', { name: '补自习记录' }).click();
   await expect.poll(aligned).toBe(true);
-  expect(await indicator.evaluate(element => element.getAnimations().length)).toBe(0);
+  expect(await indicator.evaluate((element) => element.getAnimations().length)).toBe(0);
   await expect(page.locator('.motion-tab')).toHaveCSS('animation-name', 'none');
 });

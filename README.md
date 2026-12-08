@@ -7,15 +7,15 @@ attendance corrections, user promotion and XLSX reports.
 ## Project status
 
 Implementation candidate for [Issue #1](https://github.com/Technovicii/QianDao/issues/1).
-It is not yet accepted or production-ready. Dependency installation and executable
-verification remain outstanding; see [known limitations](docs/known-limitations.md).
+It is not yet accepted or production-ready. Full acceptance remains outstanding; see [known limitations](docs/known-limitations.md)
+and the revision-specific CI evidence.
 
 ## Local development
 
 Use Node.js 24 LTS and npm. From the repository root:
 
 ```sh
-npm install
+npm ci
 QIANDAO_DEMO=1 npm run dev
 ```
 
