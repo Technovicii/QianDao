@@ -31,6 +31,8 @@ test('independent student and admin check-in, leave review, promotion and report
   await student.getByLabel('签到链接').fill(href!);
   await student.getByRole('button', { name: '确认签到' }).click();
   await expect(student.getByText('签到成功。')).toBeVisible();
+  await expect(student.locator('.scan-stage')).toHaveAttribute('data-scan-state', 'success');
+  await expect(student.locator('.scan-result')).toBeVisible();
   await expect(admin.getByText('1/5 已到')).toBeVisible();
   await login(other, 'student-2');
   await other.locator('select').first().selectOption({ label: 'E2E study' });
@@ -63,6 +65,8 @@ test('T39: camera failure is visible and navigation is possible', async ({ page 
   });
   await page.getByRole('button', { name: '开启摄像头' }).click();
   await expect(page.getByRole('alert')).toContainText('无法开启摄像头');
+  await expect(page.locator('.scan-stage')).toHaveAttribute('data-scan-state', 'error');
+  await expect(page.locator('.scan-result')).toHaveCount(0);
   await page.getByRole('link', { name: '我的自习' }).click();
   await expect(page.getByRole('heading', { name: '我的自习' })).toBeVisible();
 });

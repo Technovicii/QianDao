@@ -65,7 +65,10 @@ immediate camera and polling cleanup. Animation durations are presentation
 values, not timers for business decisions.
 
 - Ambient vector folds travel on independent closed orbits and pause when the
-  document is hidden or the existing pause control is selected.
+  document is hidden or the existing pause control is selected. Periodic
+  curves are sampled into transform-only keyframes with matching endpoints;
+  the navigation uses a sampled, lightly underdamped spring with a cubic
+  easing fallback, avoiding an always-running JavaScript simulation.
 - Controls respond to press, focus and release. Route, tab and feedback motion
   is event-driven and not restarted by the administrator poll.
 - Scanner feedback follows actual request state; the success glyph appears
