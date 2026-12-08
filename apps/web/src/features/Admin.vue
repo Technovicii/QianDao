@@ -31,8 +31,8 @@ async function refreshQr() {
   const id = selected.value;
   if (!id || !session.value?.checkInEnabled || selectedTab.value !== 'sessions') { qr.value = ''; qrLink.value = ''; return; }
   const generation = ++qrGeneration;
-  const token = await request<{ token: string; rotateAt: string; serverNow: string }>('/sessions/' + id + '/check-in/token');
-  const link = location.origin + '/check-in#session=' + id + '&token=' + token.token;
+  const token = await request<{ token: string; rotateAt: string; serverNow: string; publicOrigin: string | null }>('/sessions/' + id + '/check-in/token');
+  const link = (token.publicOrigin ?? location.origin) + '/check-in#session=' + id + '&token=' + token.token;
   const data = link === qrLink.value ? qr.value : await QRCode.toDataURL(link, { width: 340, margin: 3, errorCorrectionLevel: 'M' });
   if (disposed || generation !== qrGeneration || id !== selected.value || selectedTab.value !== 'sessions') return;
   qrLink.value = link; qr.value = data;

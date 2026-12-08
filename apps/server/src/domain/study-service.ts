@@ -35,7 +35,7 @@ export class StudyService {
     this.rotationMs = options.rotationMs ?? 15000;
     this.tokenLifetimeMs = options.tokenLifetimeMs ?? 20000;
     this.imageBudget = options.imageBudget ?? 128 * 1024 * 1024;
-    requireRule(this.rotationMs > 0 && this.tokenLifetimeMs >= this.rotationMs, 500, 'INVALID_CONFIG', 'Invalid QR configuration');
+    requireRule(Number.isFinite(this.rotationMs) && Number.isFinite(this.tokenLifetimeMs) && Number.isFinite(this.imageBudget) && this.imageBudget > 0 && this.rotationMs > 0 && this.tokenLifetimeMs >= this.rotationMs, 500, 'INVALID_CONFIG', 'Invalid QR configuration');
     this.users.set('admin', { id: 'admin', studentNo: '000000', name: '演示管理员', role: 'admin' });
     for (let i = 1; i <= 5; i++) {
       const id = 'student-' + i;
@@ -182,6 +182,7 @@ export class StudyService {
     this.admin(actorId); this.settle(); this.getSession(sessionId);
     requireRule(actorId !== userId, 403, 'SELF_CORRECTION', 'Cannot correct your own attendance');
     const record = this.getAttendance(sessionId, userId);
+    requireRule(this.corrections.length < 20000, 409, 'CORRECTION_LIMIT', 'Correction history limit reached');
     this.corrections.push({ id: randomUUID(), sessionId, userId, operatorId: actorId,
       previousStatus: record.status, newStatus: status, reason, createdAt: this.now() });
     if (status !== 'leave') {
@@ -242,6 +243,8 @@ export class StudyService {
   submitMakeup(actorId: string, sessionId: string, photos: Photo[]) {
     const leave = this.eligibleMakeup(actorId, sessionId);
     requireRule(photos.length >= 1 && photos.length <= 3, 400, 'IMAGE_COUNT', 'Provide one to three images');
+    requireRule(photos.every(p => p.bytes.length > 0 && p.bytes.length <= 5 * 1024 * 1024), 413, 'IMAGE_SIZE', 'Image size exceeds limit');
+    requireRule(this.makeups.size < 10000, 409, 'MAKEUP_LIMIT', 'Makeup history limit reached');
     const size = photos.reduce((sum, p) => sum + p.bytes.length, 0);
     requireRule(this.retainedBytes + size <= this.imageBudget, 413, 'IMAGE_BUDGET', 'Image memory budget exhausted');
     const record: MakeupRecord = { id: randomUUID(), sessionId, userId: actorId, imageIds: [], submittedAt: this.now(), effective: true, leaveId: leave.id };

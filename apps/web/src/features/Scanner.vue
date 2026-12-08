@@ -32,7 +32,7 @@ async function scan() {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('摄像头需要 HTTPS 或 localhost 安全环境。');
     const reader = new BrowserQRCodeReader();
     const result = await reader.decodeFromConstraints({ video: { facingMode: { ideal: 'environment' } }, audio: false }, video.value, (result, _error, scanner) => {
-      if (result && !disposed && !busy.value) { scanner.stop(); void submit(result.getText()); }
+      if (result && !disposed && scanning.value && !busy.value) { scanner.stop(); void submit(result.getText()); }
     });
     if (disposed || !scanning.value) result.stop(); else controls = result;
   } catch (e) { if (!disposed) { error.value = '无法开启摄像头：' + errorText(e); stop(); } }

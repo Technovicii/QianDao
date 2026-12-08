@@ -13,7 +13,7 @@ const cookieName = 'qiandao_session';
 const parseCookie = (req: Request) => req.headers.cookie?.split(';').map(x => x.trim()).find(x => x.startsWith(cookieName + '='))?.slice(cookieName.length + 1);
 const success = (res: Response, data: unknown, status = 200) => res.status(status).json({ data, error: null });
 const param = (req: Request, name: string) => id.parse(req.params[name]);
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: imageSize, files: 3, fields: 0, parts: 3, fieldNameSize: 64 } }).array('photos', 3);
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: imageSize, files: 3, fields: 0, parts: 4, fieldNameSize: 64 } }).array('photos', 3);
 
 export type AppOptions = { study?: StudyService; demoEnabled?: boolean; secureCookies?: boolean; publicOrigin?: string };
 export function createApp(options: AppOptions = {}) {
@@ -72,7 +72,11 @@ export function createApp(options: AppOptions = {}) {
   api.post('/sessions', (req, res) => success(res, study.createSession(actor(res), sessionInput.parse(req.body)), 201));
   api.post('/sessions/:id/check-in/open', (req, res) => success(res, study.setCheckIn(actor(res), param(req, 'id'), true)));
   api.post('/sessions/:id/check-in/close', (req, res) => success(res, study.setCheckIn(actor(res), param(req, 'id'), false)));
-  api.get('/sessions/:id/check-in/token', (req, res) => success(res, study.token(actor(res), param(req, 'id'))));
+  api.get('/sessions/:id/check-in/token', (req, res) => {
+    const sessionId = param(req, 'id');
+    const result = study.token(actor(res), sessionId);
+    success(res, { ...result, publicOrigin: options.publicOrigin ?? null });
+  });
   api.post('/sessions/:id/check-in', (req, res) => success(res, study.checkIn(actor(res), param(req, 'id'), checkInInput.parse(req.body).token)));
   api.get('/attendance/me', (_req, res) => success(res, study.myAttendance(actor(res))));
   api.get('/sessions/:id/attendance', (req, res) => success(res, study.sessionAttendance(actor(res), param(req, 'id'))));
@@ -110,7 +114,7 @@ export function createApp(options: AppOptions = {}) {
           const files = req.files;
           requireRule(Array.isArray(files) && files.length > 0, 400, 'IMAGE_COUNT', 'Provide photos');
           const photos = await Promise.all(files.map(async file => {
-            const detected = await fileTypeFromBuffer(file.buffer);
+            const detected = await fileTypeFromBuffer(file.buffer).catch(() => undefined);
             requireRule(detected && ['image/jpeg', 'image/png', 'image/webp'].includes(detected.mime), 415, 'IMAGE_FORMAT', 'Unsupported image contents');
             return { bytes: file.buffer, mime: detected.mime };
           }));
@@ -138,7 +142,8 @@ export function createApp(options: AppOptions = {}) {
     const input = reportInput.parse(req.body);
     const report = study.report(actor(res), input.sessionIds);
     const bytes = await exportWorkbook(report);
-    auth.resolve(parseCookie(req));
+    const current = auth.resolve(parseCookie(req));
+    requireRule(current.id === actor(res) && current.role === 'admin', 403, 'FORBIDDEN', 'Administrator required');
     res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
       .attachment('attendance.xlsx').send(bytes);
   });

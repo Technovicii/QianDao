@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
-import type { StudySession, AttendanceRecord, LeaveRequest, MakeupRecord } from '@qiandao/contracts';
+import type { StudySession, AttendanceRecord, LeaveRequest, MakeupRecord, User } from '@qiandao/contracts';
 import { currentUser, dateTime, request, statusLabel, errorText } from '../api/client.ts';
 
 const sessions = ref<StudySession[]>([]), attendance = ref<AttendanceRecord[]>([]), leaves = ref<LeaveRequest[]>([]), makeups = ref<MakeupRecord[]>([]);
@@ -14,6 +14,8 @@ const makeupOptions = computed(() => sessions.value.filter(s => Date.parse(s.end
 async function refresh() {
   loading.value = true; error.value = '';
   try {
+    const identity = await request<User>('/auth/me');
+    if (currentUser.value?.id === identity.id) currentUser.value = identity;
     [sessions.value, attendance.value, leaves.value, makeups.value] = await Promise.all([
       request<StudySession[]>('/sessions'), request<AttendanceRecord[]>('/attendance/me'), request<LeaveRequest[]>('/leave-requests/me'), request<MakeupRecord[]>('/makeups/me'),
     ]);
