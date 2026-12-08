@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { onMounted, onUnmounted, ref } from 'vue';
+import { motionTrack as vMotionTrack } from './motion/track.ts';
 import { useRoute, useRouter } from 'vue-router';
 import type { User } from '@qiandao/contracts';
 import { currentUser, request, errorText } from './api/client.ts';
@@ -7,6 +8,10 @@ const route = useRoute(), router = useRouter();
 const loading = ref(true), busy = ref(false), error = ref(''), users = ref<User[]>([]);
 const selected = ref('');
 const ambientPaused = ref(false);
+const pageHidden = ref(document.hidden);
+function syncVisibility() { pageHidden.value = document.hidden; }
+onMounted(() => document.addEventListener('visibilitychange', syncVisibility));
+onUnmounted(() => document.removeEventListener('visibilitychange', syncVisibility));
 const theme = ref<'light' | 'dark'>(window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
 function toggleTheme() { theme.value = theme.value === 'dark' ? 'light' : 'dark'; }
 async function loadUsers() {
@@ -35,7 +40,7 @@ async function logout() {
 </script>
 
 <template>
-  <div class="app-shell" :data-theme="theme" :data-motion="ambientPaused ? 'paused' : 'running'">
+  <div class="app-shell" :data-theme="theme" :data-motion="ambientPaused ? 'paused' : 'running'" :data-page-hidden="pageHidden">
   <div class="ambient-field" aria-hidden="true">
     <svg viewBox="0 0 1440 1000" preserveAspectRatio="xMidYMid slice" focusable="false">
       <defs>
@@ -65,7 +70,8 @@ async function logout() {
       <span class="brandmark" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><path d="M8 15V9h6m12 0h6v6M8 25v6h6m12 0h6v-6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="m12 20 5 5 11-12" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
       <div><span class="wordmark">QianDao</span><small>自习 · 签到</small></div>
     </div>
-    <nav v-if="currentUser" class="primary-nav" aria-label="主要导航">
+    <nav v-if="currentUser" v-motion-track class="primary-nav motion-track" aria-label="主要导航">
+      <span class="motion-indicator" aria-hidden="true"></span>
       <RouterLink to="/">我的自习</RouterLink>
       <RouterLink to="/check-in">扫码签到</RouterLink>
       <RouterLink v-if="currentUser.role === 'admin'" to="/admin">管理中心</RouterLink>
@@ -82,7 +88,7 @@ async function logout() {
     <p class="notice">演示环境 · 所有数据仅在服务器内存中保存，重启后清空。请勿用于正式考勤。</p>
     <p v-if="error" role="alert" class="error">{{ error }}</p>
     <p v-if="loading" class="loading-state" role="status">正在加载…</p>
-    <section v-else-if="!currentUser" class="panel login">
+    <section v-else-if="!currentUser" class="panel login motion-arrival">
       <div class="login-art" aria-hidden="true"><span></span><svg viewBox="0 0 120 120" fill="none"><path d="M22 47c15-5 27-1 38 8 11-9 23-13 38-8v41c-15-5-27-1-38 8-11-9-23-13-38-8V47Z" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M60 55v41M35 61l13 5m-13 8 13 5m24-13 13-5m-13 18 13-5M60 20v14m-24-6 7 11m41-11-7 11" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></div>
       <div class="login-content"><p class="eyebrow">QIANDAO / STUDY</p>
       <h1>选择演示身份</h1>
@@ -95,7 +101,9 @@ async function logout() {
     </section>
     <template v-else>
       <p class="identity"><span class="identity-dot" aria-hidden="true"></span><span>当前身份：{{ currentUser.name }} · {{ currentUser.role === 'admin' ? '管理员' : '学生' }}</span></p>
-      <RouterView :key="currentUser.id + route.path" />
+      <div :key="currentUser.id + route.path" class="route-stage">
+        <RouterView />
+      </div>
     </template>
   </main>
   <footer class="app-footer"><span>QianDao / 自习签到</span><button class="secondary motion-toggle" type="button" :aria-pressed="ambientPaused" @click="ambientPaused = !ambientPaused">暂停背景动画</button><span>演示环境 · Asia/Shanghai</span></footer>

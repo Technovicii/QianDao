@@ -53,3 +53,30 @@ The change is stacked on the implementation candidate. It does not modify
 server authorization, API contracts, persistence, QR token generation or
 business transitions. Dependency installation and complete browser execution
 must be confirmed for the candidate revision before review-ready status.
+
+## Motion and interaction
+
+The motion layer uses native CSS and the Web Animations API. A single FLIP
+selection indicator per navigation adapts to wrapped mobile navigation,
+interrupts from its currently rendered position, observes resize, and releases
+observers and animations on unmount. Native active styling remains the fallback.
+Arrival animations never delay destruction of the outgoing view, preserving
+immediate camera and polling cleanup. Animation durations are presentation
+values, not timers for business decisions.
+
+- Ambient vector folds travel on independent closed orbits and pause when the
+  document is hidden or the existing pause control is selected.
+- Controls respond to press, focus and release. Route, tab and feedback motion
+  is event-driven and not restarted by the administrator poll.
+- Scanner feedback follows actual request state; the success glyph appears
+  only after server confirmation. Projection attendance progress reflects
+  server-returned counts. QR images do not scale, fade, or retain a previous
+  token for visual continuity.
+- System reduced-motion preferences remove CSS motion and cancel the FLIP
+  animation. Forced colors retain native selection and focus styling.
+
+References: [Apple HIG motion](https://developer.apple.com/design/human-interface-guidelines/motion),
+[Vue transitions](https://vuejs.org/guide/built-ins/transition.html), and
+[web.dev animation performance](https://web.dev/articles/animations-guide).
+No new dependencies or external visual assets are needed. Runtime performance,
+physical camera and projector quality require actual browser/device inspection.

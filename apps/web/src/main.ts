@@ -5,6 +5,7 @@ import Student from './features/Student.vue';
 import Admin from './features/Admin.vue';
 import Scanner from './features/Scanner.vue';
 import './styles.css';
+import './motion/motion.css';
 
 const router = createRouter({
   history: createWebHistory(),

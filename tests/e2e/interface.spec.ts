@@ -150,3 +150,34 @@ test('projection shares the live QR and exits by keyboard without losing focus',
   await projection.getByRole('button', { name: '退出投影' }).click();
   await expect(projection).toBeHidden();
 });
+
+test('motion indicator aligns after rapid selection, resize and reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByLabel('演示用户').selectOption('admin');
+  await page.getByRole('button', { name: '进入系统' }).click();
+  const nav = page.getByRole('navigation', { name: '管理功能' });
+  await expect(nav).toHaveAttribute('data-track-ready', 'true');
+  const indicator = nav.locator('.motion-indicator');
+  await nav.getByRole('button', { name: '请假审批' }).click();
+  await nav.getByRole('button', { name: '用户管理' }).click();
+  await nav.getByRole('button', { name: '历史与导出' }).click();
+  await expect(nav.getByRole('button', { name: '历史与导出' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('heading', { name: '历史与导出', exact: true })).toBeVisible();
+  const aligned = () => nav.evaluate(element => {
+    const active = element.querySelector('button.active')?.getBoundingClientRect();
+    const surface = element.querySelector('.motion-indicator')?.getBoundingClientRect();
+    return !!active && !!surface && Math.abs(active.x - surface.x) < 2 &&
+      Math.abs(active.y - surface.y) < 2 && Math.abs(active.width - surface.width) < 2 &&
+      Math.abs(active.height - surface.height) < 2;
+  });
+  await expect.poll(aligned).toBe(true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect.poll(aligned).toBe(true);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await nav.getByRole('button', { name: '补自习记录' }).click();
+  await expect.poll(aligned).toBe(true);
+  expect(await indicator.evaluate(element => element.getAnimations().length)).toBe(0);
+  await expect(page.locator('.motion-tab')).toHaveCSS('animation-name', 'none');
+});

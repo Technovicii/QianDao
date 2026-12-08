@@ -43,10 +43,14 @@ onUnmounted(() => { disposed = true; stop(); });
 <template>
   <section class="panel scanner"><p class="eyebrow">03 / CHECK IN</p><h1>扫码签到</h1><p class="muted">扫描管理员展示的动态二维码。手机原生相机打开本站链接后，也可点击确认签到。</p>
     <p v-if="error" role="alert" class="error">{{ error }}</p><p v-if="feedback" role="status" class="success">{{ feedback }}</p>
-    <div class="scan-stage">
+    <div class="scan-stage" :data-scan-state="busy ? 'processing' : feedback ? 'success' : error ? 'error' : scanning ? 'scanning' : 'idle'">
       <video ref="video" v-show="scanning" autoplay muted playsinline></video>
-      <div v-if="!scanning" class="scan-idle"><span class="scan-symbol" aria-hidden="true"></span><p>将二维码对准摄像头</p></div>
-      <div v-if="scanning" class="scan-overlay" aria-hidden="true"><span class="scan-symbol"></span></div>
+      <div v-if="!scanning" class="scan-idle">
+        <svg v-if="feedback" class="scan-result" viewBox="0 0 80 80" fill="none" aria-hidden="true"><circle cx="40" cy="40" r="35"/><path d="m24 40 11 11 22-23"/></svg>
+        <span v-else class="scan-symbol" aria-hidden="true"></span>
+        <p>{{ busy ? '正在验证签到…' : feedback ? '签到已完成' : error ? '请重试或使用签到链接' : '将二维码对准摄像头' }}</p>
+      </div>
+      <div v-if="scanning" class="scan-overlay" aria-hidden="true"><span class="scan-symbol"><span class="scan-beam"></span></span></div>
     </div>
     <div class="actions"><button v-if="!scanning" :disabled="busy" @click="scan">开启摄像头</button><button v-else class="secondary" @click="stop">关闭摄像头</button></div>
     <form @submit.prevent="submit(input)"><label>签到链接<input v-model="input" required placeholder="粘贴本站签到二维码链接" /></label><button :disabled="busy">确认签到</button></form>
