@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import QRCode from 'qrcode';
 import type {
+  AttendanceCorrection,
   AttendanceRecord,
   LeaveRequest,
   MakeupRecord,
@@ -13,14 +14,24 @@ import {
   dateTime,
   downloadReport,
   errorText,
+  leaveStatusLabel,
   request,
-  statusLabel,
 } from '../api/client.ts';
+import AttendanceDetail from '../components/AttendanceDetail.vue';
+import CorrectionTrail from '../components/CorrectionTrail.vue';
+import EmptyState from '../components/EmptyState.vue';
+import PageIntro from '../components/PageIntro.vue';
+import SectionHeading from '../components/SectionHeading.vue';
+import StatGrid from '../components/StatGrid.vue';
+import StateMessage from '../components/StateMessage.vue';
+import StatusTag from '../components/StatusTag.vue';
+
 const sessions = ref<StudySession[]>([]),
   users = ref<User[]>([]),
   leaves = ref<LeaveRequest[]>([]),
   makeups = ref<MakeupRecord[]>([]),
-  records = ref<AttendanceRecord[]>([]);
+  records = ref<AttendanceRecord[]>([]),
+  corrections = ref<AttendanceCorrection[]>([]);
 const selected = ref(''),
   reportIds = ref<string[]>([]),
   error = ref(''),
@@ -38,6 +49,13 @@ const correction = ref<{ userId: string; status: 'present' | 'leave' | 'absent';
   reason: '',
 });
 const comments = ref<Record<string, string>>({});
+const recordsLoading = ref(false),
+  recordsError = ref('');
+const correctionsLoading = ref(false),
+  correctionsError = ref('');
+const qrLoading = ref(false),
+  qrError = ref('');
+const detailUserId = ref('');
 const session = computed(() => sessions.value.find((s) => s.id === selected.value));
 const counts = computed(() =>
   Object.fromEntries(
@@ -47,8 +65,27 @@ const counts = computed(() =>
     ]),
   ),
 );
+const pendingLeaves = computed(
+  () => leaves.value.filter((leave) => leave.status === 'pending').length,
+);
 const name = (id: string) => users.value.find((u) => u.id === id)?.name ?? id;
 const title = (id: string) => sessions.value.find((s) => s.id === id)?.title ?? id;
+const names = computed(() => Object.fromEntries(users.value.map((user) => [user.id, user.name])));
+const detailRecord = computed(
+  () => records.value.find((record) => record.userId === detailUserId.value) ?? null,
+);
+const detailCorrections = computed(() =>
+  corrections.value.filter((item) => item.userId === detailUserId.value),
+);
+const isEnded = (value?: StudySession) => !!value && Date.parse(value.endAt) <= Date.now();
+const withinCheckIn = (value: StudySession) =>
+  Date.now() >= Date.parse(value.checkInStartAt) && Date.now() < Date.parse(value.checkInEndAt);
+const qrPlaceholder = computed(() => {
+  if (!session.value) return '创建或选择自习后开启签到。';
+  if (isEnded(session.value)) return '该场次已结束，签到二维码不再生成。';
+  if (session.value.checkInEnabled) return '当前不在签到时段内。';
+  return '签到开启后显示动态二维码。';
+});
 let timer: ReturnType<typeof setInterval> | undefined,
   disposed = false,
   polling = false,
@@ -67,53 +104,107 @@ async function refresh() {
 }
 async function refreshAttendance() {
   const id = selected.value;
-  if (!id) return;
-  const data = await request<AttendanceRecord[]>('/sessions/' + id + '/attendance');
-  if (id === selected.value && !disposed) records.value = data;
+  recordsError.value = '';
+  if (!id) {
+    records.value = [];
+    return;
+  }
+  if (!records.value.length) recordsLoading.value = true;
+  try {
+    const data = await request<AttendanceRecord[]>('/sessions/' + id + '/attendance');
+    if (id === selected.value && !disposed) records.value = data;
+  } catch (e) {
+    if (id === selected.value && !disposed) recordsError.value = errorText(e);
+  } finally {
+    if (id === selected.value && !disposed) recordsLoading.value = false;
+  }
+}
+async function refreshCorrections() {
+  const id = selected.value;
+  correctionsError.value = '';
+  if (!id) {
+    corrections.value = [];
+    return;
+  }
+  if (!corrections.value.length) correctionsLoading.value = true;
+  try {
+    const data = await request<AttendanceCorrection[]>('/sessions/' + id + '/corrections');
+    if (id === selected.value && !disposed) corrections.value = data;
+  } catch (e) {
+    if (id === selected.value && !disposed) correctionsError.value = errorText(e);
+  } finally {
+    if (id === selected.value && !disposed) correctionsLoading.value = false;
+  }
 }
 async function refreshQr() {
   const id = selected.value;
-  if (!id || !session.value?.checkInEnabled || selectedTab.value !== 'sessions') {
+  const current = session.value;
+  if (
+    !id ||
+    !current ||
+    !current.checkInEnabled ||
+    selectedTab.value !== 'sessions' ||
+    isEnded(current) ||
+    !withinCheckIn(current)
+  ) {
     qr.value = '';
     qrLink.value = '';
+    qrError.value = '';
+    qrLoading.value = false;
     return;
   }
+  if (!qr.value) qrLoading.value = true;
+  qrError.value = '';
   const generation = ++qrGeneration;
-  const token = await request<{
-    token: string;
-    rotateAt: string;
-    serverNow: string;
-    publicOrigin: string | null;
-  }>('/sessions/' + id + '/check-in/token');
-  const link =
-    (token.publicOrigin ?? location.origin) + '/check-in#session=' + id + '&token=' + token.token;
-  const data =
-    link === qrLink.value
-      ? qr.value
-      : await QRCode.toDataURL(link, { width: 340, margin: 3, errorCorrectionLevel: 'M' });
-  if (
-    disposed ||
-    generation !== qrGeneration ||
-    id !== selected.value ||
-    selectedTab.value !== 'sessions'
-  )
-    return;
-  qrLink.value = link;
-  qr.value = data;
-  countdown.value = Math.max(
-    0,
-    Math.ceil((Date.parse(token.rotateAt) - Date.parse(token.serverNow)) / 1000),
-  );
+  try {
+    const token = await request<{
+      token: string;
+      rotateAt: string;
+      serverNow: string;
+      publicOrigin: string | null;
+    }>('/sessions/' + id + '/check-in/token');
+    const link =
+      (token.publicOrigin ?? location.origin) + '/check-in#session=' + id + '&token=' + token.token;
+    const data =
+      link === qrLink.value
+        ? qr.value
+        : await QRCode.toDataURL(link, { width: 340, margin: 3, errorCorrectionLevel: 'M' });
+    if (
+      disposed ||
+      generation !== qrGeneration ||
+      id !== selected.value ||
+      selectedTab.value !== 'sessions'
+    )
+      return;
+    qrLink.value = link;
+    qr.value = data;
+    countdown.value = Math.max(
+      0,
+      Math.ceil((Date.parse(token.rotateAt) - Date.parse(token.serverNow)) / 1000),
+    );
+  } catch (e) {
+    if (id === selected.value && !disposed) qrError.value = errorText(e);
+  } finally {
+    if (generation === qrGeneration) qrLoading.value = false;
+  }
+}
+async function loadWorkspace() {
+  await Promise.all([refreshAttendance(), refreshCorrections(), refreshQr()]);
+}
+async function loadTab() {
+  try {
+    await refresh();
+  } catch (e) {
+    if (!disposed) error.value = errorText(e);
+  }
+  if (selectedTab.value === 'sessions') await loadWorkspace();
 }
 async function poll() {
   if (polling || busy.value || disposed || currentUser.value?.role !== 'admin') return;
   polling = true;
   try {
     await refresh();
-    if (selectedTab.value === 'sessions') {
-      await refreshAttendance();
-      await refreshQr();
-    }
+    if (selectedTab.value === 'sessions') await loadWorkspace();
   } catch (e) {
     if (!disposed) {
       error.value = errorText(e);
@@ -137,9 +228,16 @@ onUnmounted(() => {
 watch([selected, selectedTab], () => {
   qr.value = '';
   qrLink.value = '';
+  qrError.value = '';
   records.value = [];
+  corrections.value = [];
+  recordsError.value = '';
+  correctionsError.value = '';
+  detailUserId.value = '';
+  recordsLoading.value = selectedTab.value === 'sessions';
+  correctionsLoading.value = selectedTab.value === 'sessions';
   qrGeneration++;
-  void poll();
+  void loadTab();
 });
 async function action(task: () => Promise<unknown>, message: string) {
   if (busy.value) return;
@@ -150,8 +248,7 @@ async function action(task: () => Promise<unknown>, message: string) {
     await task();
     feedback.value = message;
     await refresh();
-    await refreshAttendance();
-    await refreshQr();
+    if (selectedTab.value === 'sessions') await loadWorkspace();
   } catch (e) {
     error.value = errorText(e);
   } finally {
@@ -224,24 +321,21 @@ const tabs = [
     <RouterLink to="/">返回我的自习</RouterLink>
   </section>
   <template v-else>
-    <section class="page-intro admin-intro">
-      <div class="intro-content">
-        <p class="eyebrow">02 / ADMINISTRATION</p>
-        <h1>管理中心</h1>
-        <p class="muted">自习安排、考勤与审批</p>
+    <PageIntro eyebrow="02 / ADMINISTRATION" title="管理中心" description="自习安排、考勤与审批">
+      <template #actions>
         <button class="secondary" :disabled="busy || loading" @click="poll">刷新</button>
-      </div>
-      <div class="admin-overview" v-if="!loading && !error">
-        <div>
-          <strong>{{ sessions.length }}</strong><span>自习场次</span>
+      </template>
+      <template #aside>
+        <div v-if="!loading && !error" class="admin-overview">
+          <div>
+            <strong>{{ sessions.length }}</strong><span>自习场次</span>
+          </div>
+          <div>
+            <strong>{{ pendingLeaves }}</strong><span>待审批</span>
+          </div>
         </div>
-        <div>
-          <strong>{{ leaves.filter((leave) => leave.status === 'pending').length }}</strong><span
-            >待审批</span
-          >
-        </div>
-      </div>
-    </section>
+      </template>
+    </PageIntro>
     <nav class="tabs" aria-label="管理功能">
       <button
         v-for="tab in tabs"
@@ -254,9 +348,9 @@ const tabs = [
         {{ tab.label }}
       </button>
     </nav>
-    <p v-if="loading" class="loading-state" role="status">正在加载…</p>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <p v-if="feedback" class="success" role="status">{{ feedback }}</p>
+    <StateMessage v-if="loading" kind="loading" message="正在加载…" />
+    <StateMessage v-if="error" kind="error" :message="error" />
+    <StateMessage v-if="feedback" kind="success" :message="feedback" />
     <template v-if="selectedTab === 'sessions'">
       <div class="columns admin-workspace">
         <section class="panel">
@@ -292,9 +386,15 @@ const tabs = [
           >
           <template v-if="session"
             ><p>截止：{{ dateTime(session.checkInEndAt) }}</p>
-            <button :disabled="busy" @click="toggle">
+            <p v-if="isEnded(session)" class="muted small">该场次已结束，考勤已结算为历史记录。</p>
+            <button
+              :disabled="busy || (isEnded(session) && !session.checkInEnabled)"
+              @click="toggle"
+            >
               {{ session.checkInEnabled ? '关闭签到' : '开启签到' }}
             </button>
+            <StateMessage v-if="qrLoading && !qr" kind="loading" message="正在生成动态二维码…" />
+            <StateMessage v-if="qrError" kind="error" :message="qrError" />
             <div v-if="qr" class="qr">
               <div class="qr-paper"><img :src="qr" alt="动态签到二维码" /></div>
               <p class="qr-meta">
@@ -303,9 +403,9 @@ const tabs = [
               </p>
               <a :href="qrLink" target="_blank" rel="noreferrer">签到链接</a>
             </div>
-            <div v-else class="qr-placeholder">
+            <div v-else-if="!qrLoading" class="qr-placeholder">
               <span class="scan-symbol" aria-hidden="true"></span>
-              <p class="muted">签到开启后显示动态二维码。</p>
+              <p class="muted">{{ qrPlaceholder }}</p>
             </div>
           </template>
           <div v-else class="qr-placeholder">
@@ -314,48 +414,81 @@ const tabs = [
           </div>
         </section>
       </div>
-      <section v-if="session" class="panel">
-        <h2>考勤记录</h2>
-        <div class="stats">
-          <div
-            v-for="key in ['present', 'leave', 'absent', 'pending']"
-            :key="key"
-            :data-status="key"
-          >
-            <strong>{{ counts[key] }}</strong>{{ statusLabel[key] }}
-          </div>
-        </div>
-        <div class="table-wrap">
+      <section v-if="session" class="panel" aria-label="考勤记录与更正">
+        <SectionHeading eyebrow="ATTENDANCE" title="考勤记录">
+          <template #aside>
+            <span v-if="isEnded(session)" class="tag historical">已结束 · 历史快照</span>
+            <span v-else class="section-count">实时</span>
+          </template>
+        </SectionHeading>
+        <p class="muted small">
+          {{ session.title }} · {{ dateTime(session.startAt) }} 至
+          {{ dateTime(session.endAt) }}（北京时间）
+        </p>
+        <StatGrid :counts="counts" />
+        <StateMessage v-if="recordsLoading" kind="loading" message="正在加载考勤…" />
+        <StateMessage v-if="recordsError" kind="error" :message="recordsError" />
+        <EmptyState
+          v-if="!recordsLoading && !recordsError && !records.length"
+          message="暂无考勤记录。"
+          hint="场次创建后会自动为参与者生成待定考勤记录。"
+        />
+        <div v-else-if="records.length" class="table-wrap">
           <table>
+            <caption class="sr-only">
+              {{
+                session.title
+              }}
+              考勤记录（北京时间）
+            </caption>
             <thead>
               <tr>
-                <th>姓名</th>
-                <th>状态</th>
-                <th>签到时间</th>
+                <th scope="col">姓名</th>
+                <th scope="col">状态</th>
+                <th scope="col">签到时间</th>
+                <th scope="col">操作</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="r in records" :key="r.id">
-                <td>{{ name(r.userId) }}</td>
+              <tr v-for="record in records" :key="record.id">
+                <td>{{ name(record.userId) }}</td>
                 <td>
-                  <span class="tag" :data-status="r.status">{{ statusLabel[r.status] }}</span>
+                  <StatusTag :status="record.status" />
                 </td>
-                <td>{{ dateTime(r.checkedInAt) }}</td>
+                <td>{{ dateTime(record.checkedInAt) }}</td>
+                <td>
+                  <button
+                    class="secondary compact"
+                    type="button"
+                    :aria-label="'查看 ' + name(record.userId) + ' 的考勤详情'"
+                    @click="detailUserId = record.userId"
+                  >
+                    查看详情
+                  </button>
+                </td>
               </tr>
             </tbody>
           </table>
         </div>
+        <AttendanceDetail
+          v-if="detailRecord"
+          :record="detailRecord"
+          :names="names"
+          :historical="isEnded(session)"
+          :corrections="detailCorrections"
+          @close="detailUserId = ''"
+        />
         <h3>人工更正</h3>
         <form class="inline-form" @submit.prevent="correct">
           <label
             >参与者<select v-model="correction.userId" required>
               <option value="">请选择</option>
               <option
-                v-for="r in records.filter((r) => r.userId !== currentUser?.id)"
-                :key="r.userId"
-                :value="r.userId"
+                v-for="record in records.filter((r) => r.userId !== currentUser?.id)"
+                :key="record.userId"
+                :value="record.userId"
               >
-                {{ name(r.userId) }}
+                {{ name(record.userId) }}
               </option>
             </select></label
           ><label
@@ -368,14 +501,47 @@ const tabs = [
           ><button :disabled="busy">更正</button>
         </form>
       </section>
+      <section v-if="session" class="panel" aria-label="更正审计">
+        <SectionHeading
+          eyebrow="AUDIT"
+          title="更正审计"
+          :meta="corrections.length ? corrections.length + ' 条' : ''"
+        />
+        <p class="muted small">
+          管理员更正会记录操作人、变更前后的状态、原因与时间（北京时间），按时间倒序展示。
+        </p>
+        <StateMessage v-if="correctionsLoading" kind="loading" message="正在加载更正记录…" />
+        <StateMessage v-if="correctionsError" kind="error" :message="correctionsError" />
+        <button
+          v-if="correctionsError"
+          class="secondary compact"
+          type="button"
+          @click="refreshCorrections"
+        >
+          重新加载更正记录
+        </button>
+        <CorrectionTrail
+          v-if="!correctionsLoading && !correctionsError"
+          :corrections="corrections"
+          :names="names"
+        />
+      </section>
     </template>
     <section v-if="selectedTab === 'leave'" class="panel">
-      <h2>请假审批</h2>
-      <p v-if="!leaves.length" class="muted">暂无申请。</p>
+      <SectionHeading
+        eyebrow="LEAVE"
+        title="请假审批"
+        :meta="leaves.length ? leaves.length + ' 条' : ''"
+      />
+      <EmptyState
+        v-if="!loading && !leaves.length"
+        message="暂无申请。"
+        hint="学生提交请假申请后会显示在这里。"
+      />
       <article v-for="leave in leaves" :key="leave.id" class="record">
         <strong
           >{{ name(leave.userId) }} · {{ title(leave.sessionId) }} ·
-          {{ statusLabel[leave.status] }}</strong
+          {{ leaveStatusLabel[leave.status] }}</strong
         >
         <p>
           {{ users.find((u) => u.id === leave.userId)?.studentNo }} ·
@@ -401,8 +567,16 @@ const tabs = [
       </article>
     </section>
     <section v-if="selectedTab === 'makeup'" class="panel">
-      <h2>补自习记录</h2>
-      <p v-if="!makeups.length" class="muted">暂无凭证。</p>
+      <SectionHeading
+        eyebrow="MAKEUP"
+        title="补自习记录"
+        :meta="makeups.length ? makeups.length + ' 条' : ''"
+      />
+      <EmptyState
+        v-if="!loading && !makeups.length"
+        message="暂无凭证。"
+        hint="学生提交补自习凭证后会显示在这里。"
+      />
       <article v-for="m in makeups" :key="m.id" class="record">
         <strong>{{ name(m.userId) }} · {{ title(m.sessionId) }}</strong>
         <p>
@@ -422,8 +596,13 @@ const tabs = [
       </article>
     </section>
     <section v-if="selectedTab === 'users'" class="panel">
-      <h2>用户管理</h2>
+      <SectionHeading
+        eyebrow="PEOPLE"
+        title="用户管理"
+        :meta="users.length ? users.length + ' 人' : ''"
+      />
       <p class="muted">授予管理权限不会变更参与自习的义务或历史记录。</p>
+      <EmptyState v-if="!loading && !users.length" message="暂无用户。" />
       <div v-for="u in users" :key="u.id" class="record heading">
         <div>
           <strong>{{ u.name }}</strong>
@@ -433,9 +612,20 @@ const tabs = [
       </div>
     </section>
     <section v-if="selectedTab === 'reports'" class="panel">
-      <h2>历史与导出</h2>
-      <p v-if="!sessions.length" class="muted">暂无自习。</p>
-      <form @submit.prevent="action(() => downloadReport(reportIds), '报表已下载。')">
+      <SectionHeading
+        eyebrow="HISTORY"
+        title="历史与导出"
+        :meta="sessions.length ? sessions.length + ' 场' : ''"
+      />
+      <EmptyState
+        v-if="!loading && !sessions.length"
+        message="暂无自习。"
+        hint="创建自习后可按场次选择并导出考勤。"
+      />
+      <form
+        v-else-if="sessions.length"
+        @submit.prevent="action(() => downloadReport(reportIds), '报表已下载。')"
+      >
         <label v-for="s in sessions" :key="s.id" class="check"
           ><input v-model="reportIds" type="checkbox" :value="s.id" />{{ s.title }} ·
           {{ dateTime(s.startAt)

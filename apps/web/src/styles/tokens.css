@@ -1,0 +1,82 @@
+/* Design tokens: optical/editorial lavender study-desk language.
+   Effects are progressive enhancement and never carry functional meaning. */
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --text-xl: 22px;
+  --glass-blur: 14px;
+  --radius-sm: 12px;
+  --radius-md: 18px;
+  --radius-lg: 26px;
+  --radius-pill: 999px;
+}
+.app-shell {
+  --paper: #f5f0fa;
+  --ink: #2b233b;
+  --muted: #62566f;
+  --accent: #69499b;
+  --accent-deep: #50347e;
+  --link: #5b378b;
+  --surface: rgba(255, 252, 255, 0.78);
+  --solid: #fffaff;
+  --soft: #efe6f7;
+  --border: #d8cbe6;
+  --highlight: rgba(255, 255, 255, 0.9);
+  --shadow: 0 16px 48px -28px #5e407a70, inset 0 1px 0 var(--highlight);
+  --focus: #7444ba;
+  --good: #17674f;
+  --good-bg: #e1f3e9;
+  --warn: #805408;
+  --warn-bg: #f9edcf;
+  --bad: #a12c45;
+  --bad-bg: #fbe5ea;
+  --info: #5c398b;
+  --info-bg: #eee2fa;
+  --radius: var(--radius-lg);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  color: var(--ink);
+  color-scheme: light;
+  background:
+    radial-gradient(ellipse at 8% 3%, #e3cff8 0, transparent 38%),
+    radial-gradient(ellipse at 100% 40%, #e4d6f5 0, transparent 40%),
+    linear-gradient(155deg, #fcfaff, var(--paper) 52%, #e9dff3);
+}
+.app-shell[data-theme='dark'] {
+  --paper: #1d1929;
+  --ink: #f4edf9;
+  --muted: #c8b9d7;
+  --accent: #bda0ec;
+  --accent-deep: #d3bbff;
+  --link: #d4baff;
+  --surface: rgba(40, 33, 54, 0.84);
+  --solid: #30263e;
+  --soft: #3a2c4e;
+  --border: #635575;
+  --highlight: rgba(231, 212, 255, 0.12);
+  --shadow: 0 16px 48px -28px #080411d9, inset 0 1px 0 var(--highlight);
+  --focus: #d3b4ff;
+  --good: #a9edcd;
+  --good-bg: #204237;
+  --warn: #f4d18d;
+  --warn-bg: #4c3825;
+  --bad: #ffb7c5;
+  --bad-bg: #502b3a;
+  --info: #e0cbfa;
+  --info-bg: #48365e;
+  color-scheme: dark;
+  background:
+    radial-gradient(ellipse at 10% 3%, #453052 0, transparent 39%),
+    radial-gradient(ellipse at 100% 42%, #33264c 0, transparent 41%),
+    linear-gradient(155deg, #241d32, var(--paper) 56%, #171525);
+}

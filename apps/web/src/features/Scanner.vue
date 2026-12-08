@@ -3,6 +3,8 @@ import { onMounted, onUnmounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { BrowserQRCodeReader, type IScannerControls } from '@zxing/browser';
 import { request, errorText } from '../api/client.ts';
+import StateMessage from '../components/StateMessage.vue';
+
 const router = useRouter();
 const video = ref<HTMLVideoElement>(),
   input = ref(''),
@@ -94,8 +96,9 @@ onUnmounted(() => {
     <p class="eyebrow">03 / CHECK IN</p>
     <h1>扫码签到</h1>
     <p class="muted">扫描管理员展示的动态二维码。手机原生相机打开本站链接后，也可点击确认签到。</p>
-    <p v-if="error" role="alert" class="error">{{ error }}</p>
-    <p v-if="feedback" role="status" class="success">{{ feedback }}</p>
+    <StateMessage v-if="error" kind="error" :message="error" />
+    <StateMessage v-if="feedback" kind="success" :message="feedback" />
+    <StateMessage v-if="busy && !feedback && !error" kind="loading" message="正在提交签到…" />
     <div class="scan-stage">
       <video ref="video" v-show="scanning" autoplay muted playsinline></video>
       <div v-if="!scanning" class="scan-idle">
@@ -106,6 +109,9 @@ onUnmounted(() => {
         <span class="scan-symbol"></span>
       </div>
     </div>
+    <p v-if="scanning" class="muted small scan-hint" role="status">
+      摄像头已开启，正在识别二维码。
+    </p>
     <div class="actions">
       <button v-if="!scanning" :disabled="busy" @click="scan">开启摄像头</button
       ><button v-else class="secondary" @click="stop">关闭摄像头</button>

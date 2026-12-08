@@ -1,17 +1,14 @@
 import { createApp } from 'vue';
 import { createRouter, createWebHistory } from 'vue-router';
 import App from './App.vue';
-import Student from './features/Student.vue';
-import Admin from './features/Admin.vue';
-import Scanner from './features/Scanner.vue';
 import './styles.css';
 
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', component: Student },
-    { path: '/admin', component: Admin },
-    { path: '/check-in', component: Scanner },
+    { path: '/', component: () => import('./features/Student.vue') },
+    { path: '/admin', component: () => import('./features/Admin.vue') },
+    { path: '/check-in', component: () => import('./features/Scanner.vue') },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 });

@@ -3,6 +3,9 @@ import { onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { User } from '@qiandao/contracts';
 import { currentUser, request, errorText } from './api/client.ts';
+import EmptyState from './components/EmptyState.vue';
+import StateMessage from './components/StateMessage.vue';
+
 const route = useRoute(),
   router = useRouter();
 const loading = ref(true),
@@ -17,6 +20,7 @@ function toggleTheme() {
   theme.value = theme.value === 'dark' ? 'light' : 'dark';
 }
 async function loadUsers() {
+  error.value = '';
   try {
     users.value = await request<User[]>('/auth/demo-users');
   } catch (e) {
@@ -121,8 +125,8 @@ async function logout() {
     </header>
     <main id="main-content">
       <p class="notice">演示环境 · 所有数据仅在服务器内存中保存，重启后清空。请勿用于正式考勤。</p>
-      <p v-if="error" role="alert" class="error">{{ error }}</p>
-      <p v-if="loading" class="loading-state" role="status">正在加载…</p>
+      <StateMessage v-if="error" kind="error" :message="error" />
+      <StateMessage v-if="loading" kind="loading" message="正在加载…" />
       <section v-else-if="!currentUser" class="panel login">
         <div class="login-art" aria-hidden="true">
           <span></span
@@ -155,7 +159,11 @@ async function logout() {
           >
           <button :disabled="busy || !selected">进入系统</button>
         </form>
-        <button v-else class="secondary" @click="loadUsers">重新加载身份</button>
+        <EmptyState v-else message="暂无可选演示身份。" hint="请确认演示模式已启用。"
+          ><button class="secondary" :disabled="busy" @click="loadUsers">
+            重新加载身份
+          </button></EmptyState
+        >
       </section>
       <template v-else>
         <p class="identity">
