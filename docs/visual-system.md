@@ -83,3 +83,19 @@ References: [Apple HIG motion](https://developer.apple.com/design/human-interfac
 [web.dev animation performance](https://web.dev/articles/animations-guide).
 No new dependencies or external visual assets are needed. Runtime performance,
 physical camera and projector quality require actual browser/device inspection.
+
+## Editorial workspace refinement
+
+The identity view uses an original layered optical emblem, with no external
+assets or fake account data. Schedule records distinguish attendance status
+from the check-in switch; semantic time elements retain the existing displayed
+Shanghai timestamps. Native fieldsets group the administrator's two time
+windows without changing their input contracts. The QR control separates the
+server-returned switch state, deadline, rotation countdown and attendance
+counts; an enabled switch does not imply that a usable code is available.
+The progress strip is decorative and the textual counts remain authoritative.
+No business logic, authentication, QR payloads, polling intervals or camera
+lifecycle changes are introduced. Increased contrast and reduced transparency
+remove decorative optical layers; reduced motion disables the progress
+transition via the shared motion preference rule. The interface tests check
+form grouping and the inline QR state before and after closure.

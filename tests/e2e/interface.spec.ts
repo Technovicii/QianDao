@@ -32,6 +32,8 @@ test('administrator navigation preserves all five workspaces on mobile', async (
   await page.getByLabel('演示用户').selectOption('admin');
   await page.getByRole('button', { name: '进入系统' }).click();
   await expect(page.getByRole('heading', { name: '管理中心' })).toBeVisible();
+  await expect(page.getByRole('group', { name: '01 / 自习时间' })).toBeVisible();
+  await expect(page.getByRole('group', { name: '02 / 签到窗口' })).toBeVisible();
   const navigation = page.getByRole('navigation', { name: '管理功能' });
   for (const [name, heading] of [
     ['自习与考勤', '动态二维码'],
@@ -129,6 +131,9 @@ test('projection shares the live QR and exits by keyboard without losing focus',
   await page.getByRole('button', { name: '开启签到' }).click();
   const inlineCode = page.getByAltText('动态签到二维码');
   await expect(inlineCode).toBeVisible();
+  await expect(page.locator('.qr-panel .session-switch')).toHaveText('签到开关已开启');
+  await expect(page.locator('.qr-metrics')).toContainText('已到 / 应到');
+  await expect(page.locator('.qr-attendance-track')).toBeVisible();
   const open = page.getByRole('button', { name: '投影模式' });
   await open.click();
   const projection = page.getByRole('dialog', { name: 'Projection demonstration' });
@@ -149,6 +154,7 @@ test('projection shares the live QR and exits by keyboard without losing focus',
   await expect(projection.getByAltText('投影签到二维码')).toHaveCount(0);
   await projection.getByRole('button', { name: '退出投影' }).click();
   await expect(projection).toBeHidden();
+  await expect(page.locator('.qr-panel .session-switch')).toHaveText('签到开关未开启');
 });
 
 test('motion indicator aligns after rapid selection, resize and reduced motion', async ({ page }) => {

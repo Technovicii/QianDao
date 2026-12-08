@@ -103,23 +103,27 @@ const tabs = [{ id: 'sessions', label: '自习与考勤' }, { id: 'leave', label
     <p v-if="loading" class="loading-state" role="status">正在加载…</p><p v-if="error" class="error" role="alert">{{ error }}</p><p v-if="feedback" class="success" role="status">{{ feedback }}</p>
     <template v-if="selectedTab === 'sessions'">
       <div class="columns admin-workspace">
-        <section class="panel motion-tab"><p class="eyebrow">PLAN</p><h2>新建自习</h2><form @submit.prevent="createSession">
+        <section class="panel motion-tab planning-panel"><p class="eyebrow">PLAN</p><h2>新建自习</h2><form @submit.prevent="createSession">
           <label>名称<input v-model="form.title" required maxlength="100" /></label>
-          <label>开始时间（北京时间）<input v-model="form.startAt" type="datetime-local" required /></label>
-          <label>结束时间（北京时间）<input v-model="form.endAt" type="datetime-local" required /></label>
-          <label>签到开始<input v-model="form.checkInStartAt" type="datetime-local" required /></label>
-          <label>签到截止<input v-model="form.checkInEndAt" type="datetime-local" required /></label>
+          <fieldset class="time-group"><legend>01 / 自习时间</legend>
+            <label>开始时间（北京时间）<input v-model="form.startAt" type="datetime-local" required /></label>
+            <label>结束时间（北京时间）<input v-model="form.endAt" type="datetime-local" required /></label>
+          </fieldset>
+          <fieldset class="time-group"><legend>02 / 签到窗口</legend>
+            <label>签到开始<input v-model="form.checkInStartAt" type="datetime-local" required /></label>
+            <label>签到截止<input v-model="form.checkInEndAt" type="datetime-local" required /></label>
+          </fieldset>
           <button :disabled="busy">创建自习</button>
         </form></section>
-        <section class="panel qr-panel"><p class="eyebrow">LIVE CHECK-IN</p><h2>动态二维码</h2>
+        <section class="panel qr-panel"><div class="section-heading"><div><p class="eyebrow">LIVE CHECK-IN</p><h2>动态二维码</h2></div><span v-if="session" class="session-switch" :data-enabled="session.checkInEnabled"><span aria-hidden="true"></span>{{ session.checkInEnabled ? '签到开关已开启' : '签到开关未开启' }}</span></div>
           <label>自习<select v-model="selected"><option v-if="!sessions.length" value="">暂无自习</option><option v-for="s in sessions" :key="s.id" :value="s.id">{{ s.title }} · {{ dateTime(s.startAt) }}</option></select></label>
-          <template v-if="session"><p>截止：{{ dateTime(session.checkInEndAt) }}</p><button :disabled="busy" @click="toggle">{{ session.checkInEnabled ? '关闭签到' : '开启签到' }}</button>
+          <template v-if="session"><div class="qr-control"><div><span class="muted">签到截止</span><p><time :datetime="session.checkInEndAt">{{ dateTime(session.checkInEndAt) }}</time></p></div><button :class="{ secondary: session.checkInEnabled }" :disabled="busy" @click="toggle">{{ session.checkInEnabled ? '关闭签到' : '开启签到' }}</button></div>
             <div v-if="qr" class="qr">
               <div class="qr-paper"><img :src="qr" alt="动态签到二维码" /></div>
-              <p class="qr-meta">{{ countdown > 0 ? countdown + ' 秒内刷新' : '等待刷新' }} · {{ counts.present }}/{{ session.participantIds.length }} 已到</p>
+              <div class="qr-metrics"><div><span>二维码轮换</span><strong>{{ countdown > 0 ? countdown + ' 秒' : '等待刷新' }}</strong></div><div><span>已到 / 应到</span><strong>{{ counts.present ?? 0 }} / {{ session.participantIds.length }}</strong></div></div><div class="qr-attendance-track" aria-hidden="true"><span :style="{ transform: 'scaleX(' + Math.min(1, (counts.present ?? 0) / Math.max(1, session.participantIds.length)) + ')' }"></span></div>
               <div class="actions qr-actions"><button type="button" class="secondary" @click="showPresentation">投影模式</button><a :href="qrLink" target="_blank" rel="noreferrer">签到链接</a></div>
             </div>
-            <div v-else class="qr-placeholder"><span class="scan-symbol" aria-hidden="true"></span><p class="muted">签到开启后显示动态二维码。</p></div>
+            <div v-else class="qr-placeholder"><span class="scan-symbol" aria-hidden="true"></span><p class="muted">{{ session.checkInEnabled ? '二维码暂不可用，等待刷新。' : '签到开启后显示动态二维码。' }}</p></div>
           </template>
           <div v-else class="qr-placeholder"><span class="scan-symbol" aria-hidden="true"></span><p class="muted">创建或选择自习后开启签到。</p></div>
           <dialog ref="presentation" class="projection" aria-labelledby="projection-title">

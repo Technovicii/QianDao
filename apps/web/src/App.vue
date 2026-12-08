@@ -89,7 +89,7 @@ async function logout() {
     <p v-if="error" role="alert" class="error">{{ error }}</p>
     <p v-if="loading" class="loading-state" role="status">正在加载…</p>
     <section v-else-if="!currentUser" class="panel login motion-arrival">
-      <div class="login-art" aria-hidden="true"><span></span><svg viewBox="0 0 120 120" fill="none"><path d="M22 47c15-5 27-1 38 8 11-9 23-13 38-8v41c-15-5-27-1-38 8-11-9-23-13-38-8V47Z" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M60 55v41M35 61l13 5m-13 8 13 5m24-13 13-5m-13 18 13-5M60 20v14m-24-6 7 11m41-11-7 11" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></div>
+      <div class="login-art" aria-hidden="true"><span class="art-orbit"></span><span class="art-orbit art-orbit-inner"></span><div class="art-caption"><span>QIANDAO</span><span>STUDY / 01</span></div><svg viewBox="0 0 120 120" fill="none"><path d="M22 47c15-5 27-1 38 8 11-9 23-13 38-8v41c-15-5-27-1-38 8-11-9-23-13-38-8V47Z" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M60 55v41M35 61l13 5m-13 8 13 5m24-13 13-5m-13 18 13-5M60 20v14m-24-6 7 11m41-11-7 11" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg><div class="art-signature">让每一次自习有迹可循</div></div>
       <div class="login-content"><p class="eyebrow">QIANDAO / STUDY</p>
       <h1>选择演示身份</h1>
       <p class="muted">仅用于受控测试，不是真实身份认证。</p>
