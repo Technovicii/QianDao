@@ -245,12 +245,12 @@ const tabs = [
       </div>
       <div class="admin-overview" v-if="!loading && !error">
         <div>
-          <strong>{{ sessions.length }}</strong
-          ><span>自习场次</span>
+          <strong>{{ sessions.length }}</strong><span>自习场次</span>
         </div>
         <div>
-          <strong>{{ leaves.filter((leave) => leave.status === 'pending').length }}</strong
-          ><span>待审批</span>
+          <strong>{{ leaves.filter((leave) => leave.status === 'pending').length }}</strong><span
+            >待审批</span
+          >
         </div>
       </div>
     </section>
@@ -417,8 +417,9 @@ const tabs = [
                     ></span>
                   </div>
                   <div v-if="qr" class="projection-countdown">
-                    <strong>{{ countdown }}</strong
-                    ><span>{{ countdown > 0 ? '秒后轮换' : '等待刷新' }}</span>
+                    <strong>{{ countdown }}</strong><span>{{
+                      countdown > 0 ? '秒后轮换' : '等待刷新'
+                    }}</span>
                   </div>
                   <p v-if="qr" class="projection-instruction">请使用手机相机或站内扫码功能签到。</p>
                   <p v-if="error" role="alert" class="error">{{ error }}</p>
@@ -445,8 +446,7 @@ const tabs = [
             :key="key"
             :data-status="key"
           >
-            <strong>{{ counts[key] }}</strong
-            >{{ statusLabel[key] }}
+            <strong>{{ counts[key] }}</strong>{{ statusLabel[key] }}
           </div>
         </div>
         <div class="table-wrap">

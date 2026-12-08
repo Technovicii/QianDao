@@ -133,8 +133,7 @@ async function submitMakeup() {
         :key="key"
         :data-status="key"
       >
-        <strong>{{ personalCounts[key] }}</strong
-        >{{ statusLabel[key] }}
+        <strong>{{ personalCounts[key] }}</strong>{{ statusLabel[key] }}
       </div>
     </div>
   </section>
@@ -158,8 +157,7 @@ async function submitMakeup() {
         :data-status="status(session.id)"
       >
         <div class="heading">
-          <strong>{{ session.title }}</strong
-          ><span class="tag" :data-status="status(session.id)">{{
+          <strong>{{ session.title }}</strong><span class="tag" :data-status="status(session.id)">{{
             statusLabel[status(session.id) ?? ''] ?? '不参与'
           }}</span>
         </div>
