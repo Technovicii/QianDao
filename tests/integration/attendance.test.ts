@@ -359,3 +359,142 @@ describe('authorization, export and process lifetime', () => {
       .expect(403);
   });
 });
+describe('correction and settlement API', () => {
+  it('T32: records an auditable per-session correction history and enforces rules', async () => {
+    const first = await create(),
+      second = await create({ title: 'Correction audit second' });
+    await correct(first.id, 'present').expect(200);
+    await admin
+      .patch(path + '/sessions/' + first.id + '/attendance/student-1')
+      .set(...header)
+      .send({ status: 'absent', reason: 'Second correction' })
+      .expect(200);
+
+    const audit = await admin.get(path + '/sessions/' + first.id + '/corrections').expect(200);
+    expect(audit.body.data).toHaveLength(2);
+    expect(audit.body.data[0]).toMatchObject({
+      sessionId: first.id,
+      userId: 'student-1',
+      operatorId: 'admin',
+      previousStatus: 'pending',
+      newStatus: 'present',
+      reason: 'Correction',
+    });
+    expect(audit.body.data[1]).toMatchObject({
+      sessionId: first.id,
+      userId: 'student-1',
+      operatorId: 'admin',
+      previousStatus: 'present',
+      newStatus: 'absent',
+      reason: 'Second correction',
+    });
+    expect((await records(first.id)).find((r) => r.userId === 'student-1')?.status).toBe('absent');
+    const empty = await admin.get(path + '/sessions/' + second.id + '/corrections').expect(200);
+    expect(empty.body.data).toEqual([]);
+
+    // Only administrators can read the audit, and the session must exist.
+    await student.get(path + '/sessions/' + first.id + '/corrections').expect(403);
+    await admin
+      .get(path + '/sessions/00000000-0000-4000-8000-000000000000/corrections')
+      .expect(404);
+
+    // Self-correction, a missing reason and a non-participant target fail closed.
+    await admin
+      .patch(path + '/sessions/' + first.id + '/attendance/admin')
+      .set(...header)
+      .send({ status: 'present', reason: 'Self' })
+      .expect(403);
+    await admin
+      .patch(path + '/sessions/' + first.id + '/attendance/student-2')
+      .set(...header)
+      .send({ status: 'present', reason: '' })
+      .expect(400);
+    await admin
+      .patch(path + '/sessions/' + first.id + '/attendance/student-99')
+      .set(...header)
+      .send({ status: 'present', reason: 'Missing participant' })
+      .expect(403);
+  });
+  it('T32: a correction cancels a pending leave request', async () => {
+    const s = await create(),
+      l = await leave(s.id);
+    await correct(s.id, 'present').expect(200);
+    const own = (await student.get(path + '/leave-requests/me').expect(200)).body
+      .data as LeaveRequest[];
+    expect(own.find((value) => value.id === l.id)).toMatchObject({
+      status: 'cancelled',
+      effective: false,
+    });
+    await review(l.id, 'approved').expect(409);
+  });
+  it('T43: correction invalidates approved leave and makeup while preserving provenance', async () => {
+    const s = await eligible();
+    const makeup = (await upload(student, s.id).expect(201)).body.data as MakeupRecord;
+    const imagePath = path + '/makeups/' + makeup.id + '/images/' + makeup.imageIds[0];
+    await correct(s.id, 'absent').expect(200);
+
+    const leaves = (await admin.get(path + '/leave-requests').expect(200)).body
+      .data as LeaveRequest[];
+    const leave = leaves.find((value) => value.sessionId === s.id)!;
+    expect(leave).toMatchObject({ status: 'approved', effective: false, reviewedBy: 'admin' });
+    expect(leave.reviewedAt).toBeTruthy();
+
+    const makeups = (await admin.get(path + '/makeups').expect(200)).body.data as MakeupRecord[];
+    expect(makeups.find((value) => value.id === makeup.id)).toMatchObject({
+      effective: false,
+      leaveId: leave.id,
+      imageIds: makeup.imageIds,
+      submittedAt: makeup.submittedAt,
+    });
+    await admin
+      .get(imagePath)
+      .expect('Content-Type', /image\/png/)
+      .expect(200);
+    await student.get(imagePath).expect(200);
+
+    const audit = await admin.get(path + '/sessions/' + s.id + '/corrections').expect(200);
+    expect(audit.body.data[0]).toMatchObject({
+      previousStatus: 'leave',
+      newStatus: 'absent',
+      operatorId: 'admin',
+      reason: 'Correction',
+    });
+    expect((await records(s.id)).find((r) => r.userId === 'student-1')?.status).toBe('absent');
+    await upload(student, s.id).expect(409);
+  });
+  it('T14, T32: settlement never overwrites corrected attendance', async () => {
+    const s = await create();
+    for (const userId of s.participantIds)
+      await admin
+        .patch(path + '/sessions/' + s.id + '/attendance/' + userId)
+        .set(...header)
+        .send({ status: 'present', reason: 'All corrected' })
+        .expect(200);
+    now += 600001;
+
+    const settled = await records(s.id);
+    expect(settled).toHaveLength(5);
+    expect(settled.every((r) => r.status === 'present')).toBe(true);
+    expect(settled.every((r) => r.updatedBy === 'admin')).toBe(true);
+    // Lazy settlement is idempotent and still leaves corrections untouched.
+    expect((await records(s.id)).every((r) => r.status === 'present')).toBe(true);
+    const audit = await admin.get(path + '/sessions/' + s.id + '/corrections').expect(200);
+    expect(audit.body.data).toHaveLength(5);
+  });
+  it('T45: rejected uploads release transient memory and concurrency reservations', async () => {
+    const constrained = new StudyService({ clock: () => now, imageBudget: 6000 });
+    const limited = createApp({ study: constrained, demoEnabled: true });
+    admin = supertest.agent(limited);
+    student = supertest.agent(limited);
+    other = supertest.agent(limited);
+    await login(admin, 'admin');
+    await login(student, 'student-1');
+    await login(other, 'student-2');
+    const s = await eligible();
+    const invalid = Buffer.alloc(1400, 0x61);
+    // A leaked budget reservation makes the second attempt fail with 413, and a
+    // leaked concurrency slot makes the fifth attempt fail with 429.
+    for (let attempt = 0; attempt < 5; attempt++) await upload(student, s.id, invalid).expect(415);
+    await upload(student, s.id).expect(201);
+  });
+});
