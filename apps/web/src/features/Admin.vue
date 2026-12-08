@@ -6,6 +6,14 @@ import { currentUser, dateTime, downloadReport, errorText, request, statusLabel 
 const sessions = ref<StudySession[]>([]), users = ref<User[]>([]), leaves = ref<LeaveRequest[]>([]), makeups = ref<MakeupRecord[]>([]), records = ref<AttendanceRecord[]>([]);
 const selected = ref(''), reportIds = ref<string[]>([]), error = ref(''), feedback = ref(''), loading = ref(true), busy = ref(false);
 const qr = ref(''), qrLink = ref(''), countdown = ref(0), selectedTab = ref('sessions');
+const presentation = ref<HTMLDialogElement | null>(null);
+const showPresentation = () => presentation.value?.showModal();
+const closePresentation = () => presentation.value?.close();
+let rotationDeadline = 0;
+let clock: ReturnType<typeof setInterval> | undefined;
+function tickRotation() {
+  countdown.value = Math.max(0, Math.ceil((rotationDeadline - performance.now()) / 1000));
+}
 const form = ref({ title: '', startAt: '', endAt: '', checkInStartAt: '', checkInEndAt: '' });
 const correction = ref<{ userId: string; status: 'present' | 'leave' | 'absent'; reason: string }>({ userId: '', status: 'present', reason: '' });
 const comments = ref<Record<string, string>>({});
@@ -31,12 +39,14 @@ async function refreshQr() {
   const id = selected.value;
   if (!id || !session.value?.checkInEnabled || selectedTab.value !== 'sessions') { qr.value = ''; qrLink.value = ''; return; }
   const generation = ++qrGeneration;
+  const requestedAt = performance.now();
   const token = await request<{ token: string; rotateAt: string; serverNow: string; publicOrigin: string | null }>('/sessions/' + id + '/check-in/token');
   const link = (token.publicOrigin ?? location.origin) + '/check-in#session=' + id + '&token=' + token.token;
-  const data = link === qrLink.value ? qr.value : await QRCode.toDataURL(link, { width: 340, margin: 3, errorCorrectionLevel: 'M' });
+  const data = link === qrLink.value ? qr.value : await QRCode.toDataURL(link, { width: 720, margin: 4, errorCorrectionLevel: 'M' });
   if (disposed || generation !== qrGeneration || id !== selected.value || selectedTab.value !== 'sessions') return;
   qrLink.value = link; qr.value = data;
-  countdown.value = Math.max(0, Math.ceil((Date.parse(token.rotateAt) - Date.parse(token.serverNow)) / 1000));
+  rotationDeadline = requestedAt + Math.max(0, Date.parse(token.rotateAt) - Date.parse(token.serverNow));
+  tickRotation();
 }
 async function poll() {
   if (polling || busy.value || disposed || currentUser.value?.role !== 'admin') return;
@@ -45,9 +55,9 @@ async function poll() {
   catch (e) { if (!disposed) { error.value = errorText(e); qr.value = ''; qrLink.value = ''; } }
   finally { polling = false; loading.value = false; }
 }
-onMounted(() => { void poll(); timer = setInterval(() => void poll(), 3000); });
-onUnmounted(() => { disposed = true; if (timer) clearInterval(timer); qrGeneration++; });
-watch([selected, selectedTab], () => { qr.value = ''; qrLink.value = ''; records.value = []; qrGeneration++; void poll(); });
+onMounted(() => { void poll(); timer = setInterval(() => void poll(), 3000); clock = setInterval(tickRotation, 250); });
+onUnmounted(() => { disposed = true; if (timer) clearInterval(timer); if (clock) clearInterval(clock); qrGeneration++; });
+watch([selected, selectedTab], () => { closePresentation(); qr.value = ''; qrLink.value = ''; records.value = []; qrGeneration++; void poll(); });
 async function action(task: () => Promise<unknown>, message: string) {
   if (busy.value) return;
   busy.value = true; error.value = ''; feedback.value = '';
@@ -103,10 +113,35 @@ const tabs = [{ id: 'sessions', label: '自习与考勤' }, { id: 'leave', label
         <section class="panel qr-panel"><p class="eyebrow">LIVE CHECK-IN</p><h2>动态二维码</h2>
           <label>自习<select v-model="selected"><option v-if="!sessions.length" value="">暂无自习</option><option v-for="s in sessions" :key="s.id" :value="s.id">{{ s.title }} · {{ dateTime(s.startAt) }}</option></select></label>
           <template v-if="session"><p>截止：{{ dateTime(session.checkInEndAt) }}</p><button :disabled="busy" @click="toggle">{{ session.checkInEnabled ? '关闭签到' : '开启签到' }}</button>
-            <div v-if="qr" class="qr"><div class="qr-paper"><img :src="qr" alt="动态签到二维码" /></div><p class="qr-meta">{{ countdown }} 秒内刷新 · {{ counts.present }}/{{ session.participantIds.length }} 已到</p><a :href="qrLink" target="_blank" rel="noreferrer">签到链接</a></div>
+            <div v-if="qr" class="qr">
+              <div class="qr-paper"><img :src="qr" alt="动态签到二维码" /></div>
+              <p class="qr-meta">{{ countdown > 0 ? countdown + ' 秒内刷新' : '等待刷新' }} · {{ counts.present }}/{{ session.participantIds.length }} 已到</p>
+              <div class="actions qr-actions"><button type="button" class="secondary" @click="showPresentation">投影模式</button><a :href="qrLink" target="_blank" rel="noreferrer">签到链接</a></div>
+            </div>
             <div v-else class="qr-placeholder"><span class="scan-symbol" aria-hidden="true"></span><p class="muted">签到开启后显示动态二维码。</p></div>
           </template>
           <div v-else class="qr-placeholder"><span class="scan-symbol" aria-hidden="true"></span><p class="muted">创建或选择自习后开启签到。</p></div>
+          <dialog ref="presentation" class="projection" aria-labelledby="projection-title">
+            <div v-if="session" class="projection-layout">
+              <header class="projection-header">
+                <div><p class="eyebrow">QIANDAO / LIVE CHECK-IN</p><h2 id="projection-title">{{ session.title }}</h2><p class="projection-deadline">签到截止：{{ dateTime(session.checkInEndAt) }}</p></div>
+                <button type="button" class="secondary" autofocus @click="closePresentation">退出投影</button>
+              </header>
+              <div class="projection-body">
+                <div v-if="qr" class="projection-code"><img :src="qr" alt="投影签到二维码" /></div>
+                <div v-else class="projection-code projection-empty" role="status"><p>{{ session.checkInEnabled ? '二维码暂不可用' : '签到已关闭' }}</p></div>
+                <div class="projection-details">
+                  <p class="eyebrow">ATTENDANCE / 实时考勤</p>
+                  <div class="projection-number">{{ counts.present ?? 0 }}<span> / {{ session.participantIds.length }}</span></div>
+                  <p>已到人数 / 应到人数</p>
+                  <div v-if="qr" class="projection-countdown"><strong>{{ countdown }}</strong><span>{{ countdown > 0 ? '秒后轮换' : '等待刷新' }}</span></div>
+                  <p v-if="qr" class="projection-instruction">请使用手机相机或站内扫码功能签到。</p>
+                  <p v-if="error" role="alert" class="error">{{ error }}</p>
+                  <button v-if="session.checkInEnabled" type="button" :disabled="busy" class="secondary" @click="toggle">关闭签到</button>
+                </div>
+              </div>
+            </div>
+          </dialog>
         </section>
       </div>
       <section v-if="session" class="panel"><h2>考勤记录</h2><div class="stats"><div v-for="key in ['present','leave','absent','pending']" :key="key" :data-status="key"><strong>{{ counts[key] }}</strong>{{ statusLabel[key] }}</div></div>

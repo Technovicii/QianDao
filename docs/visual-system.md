@@ -1,40 +1,55 @@
 # Visual system
 
-The interface uses an optical, editorial study-desk visual language: pale
-lavender and ink-purple palettes, layered translucent surfaces, a restrained
-silk-like light field, a floating navigation capsule, and a distinctive
-check-in mark. The design translates desktop glass-material principles into
-standard browser CSS; it does not embed desktop shaders or require WebGL,
-remote fonts, images, or new dependencies.
+The visual identity is a lavender and ink editorial study workspace. The ambient
+field uses two independently drifting vector folds and directional rim lighting.
+The application keeps optical material on navigation and interactive controls,
+while schedules, forms and attendance records occupy quiet content surfaces.
+The web treatment is an original CSS/SVG approximation, not a physical
+refraction shader. It requires no WebGL, external assets or new dependencies.
 
-## Design rules
+## Design decisions
 
-- Use the shared tokens in `apps/web/src/styles.css` for text, surfaces, focus,
-  status, spacing, and optical depth. Keep important text and controls on
-  readable surfaces. Blur is progressive enhancement; the fallback is intact.
-- Use a single clear page title and one primary task. Student overview presents
-  actual attendance counts; the administrator overview presents actual session
-  and pending-request counts. Never fabricate or infer official attendance.
-- Separate schedule, leave and makeup tasks. Status text accompanies color.
-  Keep QR images on white, unobstructed paper; decorative scanning guides
-  neither change the camera stream nor claim a successful scan.
-- Start in the system color scheme; a header control switches theme for the
-  current app session. No preference or business data is persisted.
-- Maintain keyboard focus indicators, skip navigation, visible errors,
-  reduced-motion and forced-color accommodations. Use native form controls.
-- At narrow widths, use single-column workspaces and wrapped navigation;
-  only the attendance table may scroll horizontally.
+- [Apple HIG materials](https://developer.apple.com/design/human-interface-guidelines/materials)
+  distinguishes the functional glass layer from content. Use transparent
+  navigation sparingly, preserve contrast, and provide solid fallbacks.
+  [Apple HIG motion](https://developer.apple.com/design/human-interface-guidelines/motion)
+  informs responsive feedback rather than ornamental transitions.
+- A desktop optical-material reference informed the curved satin folds,
+  directional highlights, stable material centers and independent fallback.
+  The web implementation uses original vector geometry and compositor-friendly
+  transforms instead of importing native shader code.
+- The login composition separates illustration and identity selection; student
+  and administrator overview typography prioritizes actual records. Keep the
+  existing Chinese labels, native forms, server-owned decisions and text status.
+- The administrator can open a native modal projection from an active QR code.
+  It displays the same generated QR payload, session name, deadline, participant
+  counts and rotation countdown; Escape or the exit button restores focus.
+  If polling clears the code, the projection displays its unavailable state.
+  QR modules retain a white quiet zone; no decoration overlays the code.
+- The rotation indicator is based on the server-provided interval and a local
+  monotonic clock. It is display-only and never decides token validity.
+- Both themes share the same hierarchy. Motion can be paused from the footer;
+  reduced-motion, forced-colors, increased-contrast and reduced-transparency
+  preferences provide simpler rendering. Layout and workflow controls do not
+  depend on the ambient field.
 
-## Review matrix
+## Verification
 
-Run the existing workflow tests and the new interface regression tests after
-installing dependencies and building the application. Review both themes on
-320, 390, 768 and 1440 CSS-pixel viewports, with keyboard navigation and
-reduced motion. Inspect login, student schedule, leave and makeup, scanner,
-administrator QR, correction, review, users and export. Verify QR scanning
-on real hardware separately.
+Run `npm run build` followed by `npm run test:e2e`. The interface suite
+captures screenshots of real application pages in independent browser contexts
+at 320, 390, 768 and 1440 CSS pixels and both themes. The projection test creates
+a fictional session through the administrator UI and verifies modal interaction,
+keyboard dismissal and the closed-check-in state. CI uploads the browser
+test output as an artifact. Screenshots include fictional demonstration data;
+any QR payload in a screenshot belongs to an isolated loopback test server.
 
-This is a stacked visual change on the application implementation candidate.
-No API contracts, server authorization, persistence, QR generation or
-business state transitions are modified. Browser and CI verification is
-required before accepting the visual change.
+Inspect screenshots for legibility, composition, layout overflow and focus;
+check the ambient animation and static alternatives. Confirm scanning on a
+physical mobile device and projection on actual classroom equipment separately.
+Do not infer real-device performance, camera compatibility or visual acceptance
+from unexecuted tests.
+
+The change is stacked on the implementation candidate. It does not modify
+server authorization, API contracts, persistence, QR token generation or
+business transitions. Dependency installation and complete browser execution
+must be confirmed for the candidate revision before review-ready status.

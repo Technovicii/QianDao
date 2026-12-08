@@ -34,5 +34,11 @@ jobs:
         run: npx playwright install --with-deps chromium
       - if: steps.browsers.outcome == 'success' && !cancelled()
         run: npm run test:e2e
+      - if: always() && steps.browsers.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-verification
+          path: test-results/
+          if-no-files-found: warn
       - if: steps.install.outcome == 'success' && !cancelled()
         run: npm audit --omit=dev --audit-level=high
