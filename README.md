@@ -7,15 +7,18 @@ attendance corrections, user promotion and XLSX reports.
 ## Project status
 
 Implementation candidate for [Issue #1](https://github.com/Technovicii/QianDao/issues/1).
-It is not yet accepted or production-ready. Dependency installation and executable
-verification remain outstanding; see [known limitations](docs/known-limitations.md).
+It has been installed, formatted, linted, type-checked, built and exercised by the
+committed unit, integration and browser suites in this environment; the executed
+evidence is in the [implementation checkpoint](docs/implementation-checkpoint.md).
+It is not accepted for production, and real-phone camera behaviour is still
+unverified; see [known limitations](docs/known-limitations.md).
 
 ## Local development
 
 Use Node.js 24 LTS and npm. From the repository root:
 
 ```sh
-npm install
+npm ci
 QIANDAO_DEMO=1 npm run dev
 ```
 
@@ -27,7 +30,9 @@ windows allow simultaneous independent sessions.
 The server defaults to loopback and demo authentication is disabled unless
 explicitly enabled. Do not enable demo login on a public deployment.
 The example environment file documents variables; set them in the shell
-(the application does not automatically load the example file).
+(the application does not automatically load the example file). Raise
+`QIANDAO_RATE_LIMIT` when many devices share one address, such as a classroom
+NAT.
 
 ## Built application
 
@@ -36,11 +41,11 @@ npm run build
 QIANDAO_DEMO=1 npm run start
 ```
 
-Open `http://127.0.0.1:3000`. The server serves the built Vue application.
-For trusted-network testing, set an explicit host, public browser origin
-and HTTPS reverse proxy as appropriate. Native and browser QR scanning
-require the same configured origin. Browser cameras require HTTPS or
-a supported localhost secure context.
+Open `http://127.0.0.1:3000`. The server serves the built Vue application as a
+single origin. For trusted-network testing, set an explicit host, public browser
+origin and HTTPS reverse proxy as appropriate. Native and browser QR scanning
+require the same configured origin. Browser cameras require HTTPS or a supported
+localhost secure context.
 
 All business data and photo evidence are held in memory and disappear on restart.
 Rotating QR codes do not prevent real-time sharing or proxy attendance.

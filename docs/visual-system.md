@@ -27,14 +27,16 @@ remote fonts, images, or new dependencies.
 
 ## Review matrix
 
-Run the existing workflow tests and the new interface regression tests after
-installing dependencies and building the application. Review both themes on
-320, 390, 768 and 1440 CSS-pixel viewports, with keyboard navigation and
-reduced motion. Inspect login, student schedule, leave and makeup, scanner,
-administrator QR, correction, review, users and export. Verify QR scanning
+Run the existing workflow, resource and interface tests after installing
+dependencies and building the application. Review both themes on 320, 390, 768
+and 1440 CSS-pixel viewports, with keyboard navigation and reduced motion.
+Inspect login, student schedule, leave and makeup, scanner, administrator QR,
+attendance detail, correction audit, review, users and export. Verify QR scanning
 on real hardware separately.
 
-This is a stacked visual change on the application implementation candidate.
-No API contracts, server authorization, persistence, QR generation or
-business state transitions are modified. Browser and CI verification is
-required before accepting the visual change.
+Shared components live in `apps/web/src/components`; tokens, base rules, layout,
+component styles and accessibility adjustments live in `apps/web/src/styles` and
+are aggregated by `styles.css`. No API contract, server authorization, persistence,
+QR generation or business state transition is owned by this layer. The current
+candidate was reviewed at all four viewports in both themes with the executed
+browser suite; see the [implementation checkpoint](implementation-checkpoint.md).

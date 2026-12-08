@@ -55,6 +55,11 @@ QR_TOKEN_INVALID, NOT_PARTICIPANT, ATTENDANCE_CONFLICT, LEAVE_EXISTS,
 LEAVE_PROCESSED, MAKEUP_INELIGIBLE, MAKEUP_EXISTS, IMAGE_FORMAT,
 IMAGE_BUDGET and RATE_LIMIT. Do not parse error message prose.
 
+The request budget is per client address: `QIANDAO_RATE_LIMIT` sets requests per
+minute per address (default 300). Raise it when many devices share one address,
+such as a classroom NAT; the isolated Playwright server raises it because every
+browser context uses the loopback address.
+
 QR payload: the public origin followed by `/check-in#session=UUID&token=TOKEN`.
 The client parses the fragment and submits a POST; opening a link is not
 itself attendance. Tokens, photos and all API responses are non-cacheable.
