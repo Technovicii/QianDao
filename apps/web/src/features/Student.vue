@@ -7,7 +7,13 @@ import type {
   MakeupRecord,
   User,
 } from '@qiandao/contracts';
-import { currentUser, dateTime, request, statusLabel, errorText } from '../api/client.ts';
+import { currentUser, dateTime, request, leaveStatusLabel, errorText } from '../api/client.ts';
+import EmptyState from '../components/EmptyState.vue';
+import PageIntro from '../components/PageIntro.vue';
+import SectionHeading from '../components/SectionHeading.vue';
+import StatGrid from '../components/StatGrid.vue';
+import StateMessage from '../components/StateMessage.vue';
+import StatusTag from '../components/StatusTag.vue';
 
 const sessions = ref<StudySession[]>([]),
   attendance = ref<AttendanceRecord[]>([]),
@@ -117,38 +123,34 @@ async function submitMakeup() {
 }
 </script>
 <template>
-  <section class="page-intro student-intro">
-    <div class="intro-content">
-      <p class="eyebrow">01 / MY STUDY</p>
-      <h1>我的自习</h1>
-      <p class="muted">查看自习安排和个人记录</p>
-      <div class="actions">
-        <RouterLink class="action" to="/check-in">扫码签到</RouterLink
-        ><button class="secondary" :disabled="loading || busy" @click="refresh">刷新</button>
-      </div>
-    </div>
-    <div v-if="!loading && !error" class="personal-summary stats" aria-label="个人考勤记录统计">
-      <div
-        v-for="key in ['present', 'leave', 'absent', 'pending'] as const"
-        :key="key"
-        :data-status="key"
-      >
-        <strong>{{ personalCounts[key] }}</strong>{{ statusLabel[key] }}
-      </div>
-    </div>
-  </section>
-  <p v-if="loading" class="loading-state" role="status">正在加载…</p>
-  <p v-if="error" role="alert" class="error">{{ error }}</p>
-  <p v-if="feedback" role="status" class="success">{{ feedback }}</p>
+  <PageIntro eyebrow="01 / MY STUDY" title="我的自习" description="查看自习安排和个人记录">
+    <template #actions>
+      <RouterLink class="action" to="/check-in">扫码签到</RouterLink>
+      <button class="secondary" :disabled="loading || busy" @click="refresh">刷新</button>
+    </template>
+    <template #aside>
+      <StatGrid
+        v-if="!loading && !error"
+        class="personal-summary"
+        label="个人考勤记录统计"
+        :counts="personalCounts"
+      />
+    </template>
+  </PageIntro>
+  <StateMessage v-if="loading" kind="loading" message="正在加载…" />
+  <StateMessage v-if="error" kind="error" :message="error" />
+  <StateMessage v-if="feedback" kind="success" :message="feedback" />
   <section class="panel schedule-panel">
-    <div class="section-heading">
-      <div>
-        <p class="eyebrow">SCHEDULE</p>
-        <h2>自习安排</h2>
-      </div>
-      <span v-if="!loading" class="section-count">{{ sessions.length }} 场</span>
-    </div>
-    <p v-if="!sessions.length && !loading" class="muted empty-state">暂无自习安排。</p>
+    <SectionHeading
+      eyebrow="SCHEDULE"
+      title="自习安排"
+      :meta="loading ? '' : sessions.length + ' 场'"
+    />
+    <EmptyState
+      v-if="!loading && !sessions.length"
+      message="暂无自习安排。"
+      hint="管理员创建自习后会显示在这里。"
+    />
     <div v-else class="schedule-list">
       <article
         v-for="session in sessions"
@@ -157,9 +159,11 @@ async function submitMakeup() {
         :data-status="status(session.id)"
       >
         <div class="heading">
-          <strong>{{ session.title }}</strong><span class="tag" :data-status="status(session.id)">{{
-            statusLabel[status(session.id) ?? ''] ?? '不参与'
-          }}</span>
+          <strong>{{ session.title }}</strong>
+          <StatusTag
+            :status="status(session.id)"
+            :label="status(session.id) ? undefined : '不参与'"
+          />
         </div>
         <dl class="session-times">
           <div>
@@ -187,10 +191,17 @@ async function submitMakeup() {
   </section>
   <div class="columns">
     <section class="panel">
-      <p class="eyebrow">LEAVE</p>
-      <h2>请假申请</h2>
-      <p v-if="!leaveOptions.length" class="muted empty-state">暂无可申请的自习。</p>
-      <form v-else @submit.prevent="submitLeave">
+      <SectionHeading
+        eyebrow="LEAVE"
+        title="请假申请"
+        :meta="leaves.length ? leaves.length + ' 条' : ''"
+      />
+      <EmptyState
+        v-if="!loading && !leaveOptions.length"
+        message="暂无可申请的自习。"
+        hint="仅可对未结束、考勤待定且没有有效申请的自习请假。"
+      />
+      <form v-else-if="leaveOptions.length" @submit.prevent="submitLeave">
         <label
           >自习<select v-model="leaveSession" required>
             <option disabled value="">请选择</option>
@@ -202,19 +213,26 @@ async function submitMakeup() {
         ><button :disabled="busy">提交请假</button>
       </form>
       <h3>申请记录</h3>
-      <p v-if="!leaves.length" class="muted">暂无申请。</p>
+      <EmptyState v-if="!loading && !leaves.length" message="暂无申请。" />
       <article v-for="leave in leaves" :key="leave.id" class="record">
-        <strong>{{ sessionTitle(leave.sessionId) }} · {{ statusLabel[leave.status] }}</strong>
+        <strong>{{ sessionTitle(leave.sessionId) }} · {{ leaveStatusLabel[leave.status] }}</strong>
         <p>{{ leave.reason }}</p>
         <p v-if="leave.reviewComment">审批意见：{{ leave.reviewComment }}</p>
         <p v-if="leave.status === 'approved' && !leave.effective">历史审批，当前已失效</p>
       </article>
     </section>
     <section class="panel">
-      <p class="eyebrow">MAKEUP</p>
-      <h2>补自习</h2>
-      <p v-if="!makeupOptions.length" class="muted empty-state">暂无符合条件的自习。</p>
-      <form v-else @submit.prevent="submitMakeup">
+      <SectionHeading
+        eyebrow="MAKEUP"
+        title="补自习"
+        :meta="makeups.length ? makeups.length + ' 条' : ''"
+      />
+      <EmptyState
+        v-if="!loading && !makeupOptions.length"
+        message="暂无符合条件的自习。"
+        hint="补自习凭证仅适用于已结束且请假获批的自习。"
+      />
+      <form v-else-if="makeupOptions.length" @submit.prevent="submitMakeup">
         <label
           >已结束且请假获批的自习<select v-model="makeupSession" required>
             <option disabled value="">请选择</option>
@@ -244,7 +262,7 @@ async function submitMakeup() {
         </button>
       </form>
       <h3>提交记录</h3>
-      <p v-if="!makeups.length" class="muted">暂无记录。</p>
+      <EmptyState v-if="!loading && !makeups.length" message="暂无记录。" />
       <article v-for="makeup in makeups" :key="makeup.id" class="record">
         <strong>{{ sessionTitle(makeup.sessionId) }}</strong>
         <p>

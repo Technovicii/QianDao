@@ -12,6 +12,7 @@ const app = createApp({
   demoEnabled,
   secureCookies: origin?.startsWith('https://'),
   publicOrigin: origin,
+  rateLimitPerMinute: Number(process.env.QIANDAO_RATE_LIMIT ?? 300),
   study: new StudyService({
     rotationMs: Number(process.env.QIANDAO_QR_ROTATION_MS ?? 15000),
     tokenLifetimeMs: Number(process.env.QIANDAO_QR_LIFETIME_MS ?? 20000),

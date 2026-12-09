@@ -1,6 +1,7 @@
 # Business rules
 
-The following are implemented design rules, pending executable verification.
+The following are implemented rules with the automated evidence recorded in the
+[implementation checkpoint](implementation-checkpoint.md).
 Refer to [Issue #1](https://github.com/Technovicii/QianDao/issues/1) for the full
 contract.
 
