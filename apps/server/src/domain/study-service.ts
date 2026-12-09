@@ -1,46 +1,69 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type {
   AttendanceCorrection,
-  AttendanceRecord,
   AttendanceStatus,
   LeaveRequest,
   MakeupRecord,
   SessionInput,
   StudySession,
-  User,
 } from '@qiandao/contracts';
 import { requireRule } from './errors.ts';
+import type { AttendanceStore } from '../storage/attendance-store.ts';
+import { InMemoryAttendanceStore } from '../storage/in-memory-attendance-store.ts';
+import { InMemoryImageStorage } from '../storage/in-memory-image-storage.ts';
+import { InMemoryLeaveStore } from '../storage/in-memory-leave-store.ts';
+import { InMemoryMakeupStore } from '../storage/in-memory-makeup-store.ts';
+import { InMemoryUserDirectory } from '../storage/in-memory-user-directory.ts';
+import type { ImageStorage, Photo } from '../storage/image-storage.ts';
+import type { LeaveStore } from '../storage/leave-store.ts';
+import type { MakeupStore } from '../storage/makeup-store.ts';
+import type { UserDirectory } from '../storage/user-directory.ts';
 
-type Token = { sessionId: string; expires: number; issued: number };
-export type Photo = { bytes: Buffer; mime: string };
-type StoredPhoto = Photo & { id: string };
+export type { Photo, StoredPhoto } from '../storage/image-storage.ts';
+
+const copy = <T>(value: T): T => structuredClone(value);
+const key = (sessionId: string, userId: string) => sessionId + ':' + userId;
+
+export type StudyStores = {
+  users: UserDirectory;
+  attendance: AttendanceStore;
+  leave: LeaveStore;
+  makeup: MakeupStore;
+  images: ImageStorage;
+};
+
 export type StudyOptions = {
   clock?: () => number;
   rotationMs?: number;
   tokenLifetimeMs?: number;
+  /** Retained-image budget for the default in-memory image adapter. */
   imageBudget?: number;
+  /** Replaceable adapters; every unspecified boundary uses an in-memory adapter. */
+  stores?: Partial<StudyStores>;
 };
-const copy = <T>(value: T): T => structuredClone(value);
-const key = (sessionId: string, userId: string) => sessionId + ':' + userId;
 
+/**
+ * Single coordinator of atomic cross-store transitions.
+ *
+ * Every read and write goes through a narrow adapter. Each transition validates
+ * all invariants through adapter reads first and only then issues synchronous,
+ * non-awaiting adapter writes, so the single-process in-memory adapters cannot
+ * interleave. Cross-store transitions are check-in (attendance plus pending-leave
+ * cancellation), leave approval (attendance plus leave), correction (correction
+ * history, attendance, leave and makeup invalidation), settlement (session,
+ * token and attendance), and makeup submission (retained images plus makeup
+ * record). A replacement adapter set must apply each such group atomically.
+ */
 export class StudyService {
-  private users = new Map<string, User>();
-  private participants = new Set<string>();
-  private sessions = new Map<string, StudySession>();
-  private attendance = new Map<string, AttendanceRecord>();
-  private leaves = new Map<string, LeaveRequest>();
-  private makeups = new Map<string, MakeupRecord>();
-  private images = new Map<string, StoredPhoto>();
-  private corrections: AttendanceCorrection[] = [];
-  private tokens = new Map<string, Token>();
-  private latest = new Map<string, string>();
-  private retainedBytes = 0;
-  private reservedBytes = 0;
-  private activeUploads = 0;
   readonly clock: () => number;
   readonly rotationMs: number;
   readonly tokenLifetimeMs: number;
   readonly imageBudget: number;
+  private readonly users: UserDirectory;
+  private readonly attendance: AttendanceStore;
+  private readonly leave: LeaveStore;
+  private readonly makeup: MakeupStore;
+  private readonly images: ImageStorage;
 
   constructor(options: StudyOptions = {}) {
     this.clock = options.clock ?? Date.now;
@@ -58,37 +81,26 @@ export class StudyService {
       'INVALID_CONFIG',
       'Invalid QR configuration',
     );
-    this.users.set('admin', {
-      id: 'admin',
-      studentNo: '000000',
-      name: '演示管理员',
-      role: 'admin',
-    });
-    for (let i = 1; i <= 5; i++) {
-      const id = 'student-' + i;
-      this.users.set(id, {
-        id,
-        studentNo: String(i).padStart(6, '0'),
-        name: '演示学生 ' + i,
-        role: 'student',
-      });
-      this.participants.add(id);
-    }
+    this.users = options.stores?.users ?? new InMemoryUserDirectory();
+    this.attendance = options.stores?.attendance ?? new InMemoryAttendanceStore();
+    this.leave = options.stores?.leave ?? new InMemoryLeaveStore();
+    this.makeup = options.stores?.makeup ?? new InMemoryMakeupStore();
+    this.images = options.stores?.images ?? new InMemoryImageStorage(this.imageBudget);
   }
 
   private now() {
     return new Date(this.clock()).toISOString();
   }
   user(id: string) {
-    const user = this.users.get(id);
+    const user = this.users.find(id);
     return user && copy(user);
   }
   demoUsers() {
-    return copy([...this.users.values()]);
+    return copy(this.users.list());
   }
   admin(actorId: string) {
     requireRule(
-      this.users.get(actorId)?.role === 'admin',
+      this.users.find(actorId)?.role === 'admin',
       403,
       'FORBIDDEN',
       'Administrator required',
@@ -101,40 +113,33 @@ export class StudyService {
   promote(actorId: string, targetId: string) {
     this.admin(actorId);
     requireRule(actorId !== targetId, 409, 'SELF_PROMOTION', 'Cannot promote yourself');
-    const user = this.users.get(targetId);
-    requireRule(user, 404, 'USER_NOT_FOUND', 'User not found');
-    user.role = 'admin';
+    requireRule(this.users.find(targetId), 404, 'USER_NOT_FOUND', 'User not found');
+    const user = this.users.updateRole(targetId, 'admin');
+    requireRule(user, 500, 'INVARIANT', 'User not found after promotion');
     return copy(user);
   }
   private getSession(id: string) {
-    const session = this.sessions.get(id);
+    const session = this.attendance.findSession(id);
     requireRule(session, 404, 'SESSION_NOT_FOUND', 'Session not found');
     return session;
   }
   private getAttendance(sessionId: string, userId: string) {
-    const record = this.attendance.get(key(sessionId, userId));
+    const record = this.attendance.findAttendance(sessionId, userId);
     requireRule(record, 403, 'NOT_PARTICIPANT', 'Not a session participant');
     return record;
   }
   private pruneTokens() {
-    for (const [token, data] of this.tokens) {
-      if (data.expires <= this.clock()) this.tokens.delete(token);
-    }
-    for (const [id, token] of this.latest) {
-      if (!this.tokens.has(token)) this.latest.delete(id);
-    }
+    this.attendance.pruneTokens(this.clock());
   }
   private revoke(sessionId: string) {
-    for (const [token, data] of this.tokens)
-      if (data.sessionId === sessionId) this.tokens.delete(token);
-    this.latest.delete(sessionId);
+    this.attendance.revokeTokens(sessionId);
   }
   settle() {
     const now = this.clock();
     this.pruneTokens();
-    for (const session of this.sessions.values()) {
+    for (const session of this.attendance.listSessions()) {
       if (session.checkInEnabled && now >= Date.parse(session.checkInEndAt)) {
-        session.checkInEnabled = false;
+        this.attendance.setCheckInEnabled(session.id, false);
         this.revoke(session.id);
       }
       if (now >= Date.parse(session.endAt)) {
@@ -143,6 +148,7 @@ export class StudyService {
           if (record.status === 'pending') {
             record.status = 'absent';
             record.updatedAt = this.now();
+            this.attendance.saveAttendance(record);
           }
         }
       }
@@ -164,7 +170,12 @@ export class StudyService {
       'INVALID_WINDOW',
       'Invalid session or check-in time range',
     );
-    requireRule(this.sessions.size < 1000, 409, 'SESSION_LIMIT', 'Session limit reached');
+    requireRule(
+      this.attendance.countSessions() < 1000,
+      409,
+      'SESSION_LIMIT',
+      'Session limit reached',
+    );
     const session: StudySession = {
       ...input,
       startAt: new Date(start).toISOString(),
@@ -174,24 +185,23 @@ export class StudyService {
       id: randomUUID(),
       createdBy: actorId,
       createdAt: this.now(),
-      participantIds: [...this.participants],
+      participantIds: this.users.participantIds(),
       checkInEnabled: false,
     };
-    this.sessions.set(session.id, session);
-    for (const userId of session.participantIds)
-      this.attendance.set(key(session.id, userId), {
-        id: randomUUID(),
-        sessionId: session.id,
-        userId,
-        status: 'pending',
-        updatedAt: this.now(),
-      });
+    const attendance = session.participantIds.map((userId) => ({
+      id: randomUUID(),
+      sessionId: session.id,
+      userId,
+      status: 'pending' as const,
+      updatedAt: this.now(),
+    }));
+    this.attendance.createSession(session, attendance);
     this.settle();
     return copy(session);
   }
   listSessions() {
     this.settle();
-    return copy([...this.sessions.values()]);
+    return copy(this.attendance.listSessions());
   }
   session(id: string) {
     this.settle();
@@ -210,6 +220,7 @@ export class StudyService {
     if (enabled)
       requireRule(this.within(session), 409, 'CHECK_IN_WINDOW', 'Outside check-in window');
     if (session.checkInEnabled !== enabled) this.revoke(id);
+    this.attendance.setCheckInEnabled(id, enabled);
     session.checkInEnabled = enabled;
     return copy(session);
   }
@@ -224,8 +235,8 @@ export class StudyService {
       'Check-in is closed',
     );
     const now = this.clock();
-    let token = this.latest.get(id);
-    let data = token ? this.tokens.get(token) : undefined;
+    let token = this.attendance.latestToken(id);
+    let data = token ? this.attendance.findToken(token) : undefined;
     if (!token || !data || now >= data.issued + this.rotationMs) {
       token = randomBytes(32).toString('hex');
       data = {
@@ -233,8 +244,7 @@ export class StudyService {
         issued: now,
         expires: Math.min(now + this.tokenLifetimeMs, Date.parse(session.checkInEndAt)),
       };
-      this.tokens.set(token, data);
-      this.latest.set(id, token);
+      this.attendance.saveToken(token, data);
     }
     return {
       token,
@@ -253,7 +263,7 @@ export class StudyService {
       'CHECK_IN_CLOSED',
       'Check-in is closed',
     );
-    const data = this.tokens.get(token);
+    const data = this.attendance.findToken(token);
     requireRule(
       data && data.sessionId === id && data.expires > this.clock(),
       409,
@@ -270,12 +280,13 @@ export class StudyService {
     record.status = 'present';
     record.checkedInAt = this.now();
     record.updatedAt = this.now();
+    this.attendance.saveAttendance(record);
     this.cancelPending(id, actorId);
     return copy(record);
   }
   myAttendance(actorId: string) {
     this.settle();
-    return copy([...this.attendance.values()].filter((record) => record.userId === actorId));
+    return copy(this.attendance.listAttendanceByUser(actorId));
   }
   sessionAttendance(actorId: string, id: string) {
     this.admin(actorId);
@@ -285,19 +296,20 @@ export class StudyService {
   sessionCorrections(actorId: string, id: string) {
     this.admin(actorId);
     this.getSession(id);
-    return copy(this.corrections.filter((record) => record.sessionId === id));
+    return copy(this.attendance.listSessionCorrections(id));
   }
   private cancelPending(sessionId: string, userId: string) {
-    for (const leave of this.leaves.values()) {
-      if (leave.sessionId === sessionId && leave.userId === userId && leave.status === 'pending')
+    for (const leave of this.leave.listByParticipant(sessionId, userId)) {
+      if (leave.status === 'pending') {
         leave.status = 'cancelled';
+        this.leave.save(leave);
+      }
     }
   }
   private effectiveLeave(sessionId: string, userId: string) {
-    return [...this.leaves.values()].find(
-      (l) =>
-        l.sessionId === sessionId && l.userId === userId && l.status === 'approved' && l.effective,
-    );
+    return this.leave
+      .listByParticipant(sessionId, userId)
+      .find((l) => l.status === 'approved' && l.effective);
   }
   correct(
     actorId: string,
@@ -312,12 +324,12 @@ export class StudyService {
     requireRule(actorId !== userId, 403, 'SELF_CORRECTION', 'Cannot correct your own attendance');
     const record = this.getAttendance(sessionId, userId);
     requireRule(
-      this.corrections.length < 20000,
+      this.attendance.countCorrections() < 20000,
       409,
       'CORRECTION_LIMIT',
       'Correction history limit reached',
     );
-    this.corrections.push({
+    const correction: AttendanceCorrection = {
       id: randomUUID(),
       sessionId,
       userId,
@@ -326,17 +338,24 @@ export class StudyService {
       newStatus: status,
       reason,
       createdAt: this.now(),
-    });
+    };
+    this.attendance.appendCorrection(correction);
     if (status !== 'leave') {
       const leave = this.effectiveLeave(sessionId, userId);
-      if (leave) leave.effective = false;
-      for (const makeup of this.makeups.values())
-        if (makeup.sessionId === sessionId && makeup.userId === userId) makeup.effective = false;
+      if (leave) {
+        leave.effective = false;
+        this.leave.save(leave);
+      }
+      for (const makeup of this.makeup.listByParticipant(sessionId, userId)) {
+        makeup.effective = false;
+        this.makeup.save(makeup);
+      }
     }
     this.cancelPending(sessionId, userId);
     record.status = status;
     record.updatedBy = actorId;
     record.updatedAt = this.now();
+    this.attendance.saveAttendance(record);
     return copy(record);
   }
   submitLeave(actorId: string, sessionId: string, reason: string) {
@@ -356,17 +375,14 @@ export class StudyService {
       'Attendance decision prevents leave',
     );
     requireRule(
-      ![...this.leaves.values()].some(
-        (l) =>
-          l.userId === actorId &&
-          l.sessionId === sessionId &&
-          (l.status === 'pending' || l.effective),
-      ),
+      !this.leave
+        .listByParticipant(sessionId, actorId)
+        .some((l) => l.status === 'pending' || l.effective),
       409,
       'LEAVE_EXISTS',
       'An active leave request exists',
     );
-    requireRule(this.leaves.size < 10000, 409, 'LEAVE_LIMIT', 'Leave history limit reached');
+    requireRule(this.leave.count() < 10000, 409, 'LEAVE_LIMIT', 'Leave history limit reached');
     const leave: LeaveRequest = {
       id: randomUUID(),
       sessionId,
@@ -376,18 +392,18 @@ export class StudyService {
       effective: false,
       submittedAt: this.now(),
     };
-    this.leaves.set(leave.id, leave);
+    this.leave.add(leave);
     return copy(leave);
   }
   listLeaves(actorId: string, all = false) {
     if (all) this.admin(actorId);
     this.settle();
-    return copy([...this.leaves.values()].filter((l) => all || l.userId === actorId));
+    return copy(this.leave.list().filter((l) => all || l.userId === actorId));
   }
   review(actorId: string, id: string, decision: 'approved' | 'rejected', comment?: string) {
     this.admin(actorId);
     this.settle();
-    const leave = this.leaves.get(id);
+    const leave = this.leave.find(id);
     requireRule(leave, 404, 'LEAVE_NOT_FOUND', 'Leave request not found');
     requireRule(leave.userId !== actorId, 403, 'SELF_REVIEW', 'Cannot review your own request');
     requireRule(
@@ -407,12 +423,14 @@ export class StudyService {
       record.status = 'leave';
       record.updatedAt = this.now();
       record.updatedBy = actorId;
+      this.attendance.saveAttendance(record);
       leave.effective = true;
     } else requireRule(comment?.trim(), 400, 'REJECTION_REASON', 'Rejection reason required');
     leave.status = decision;
     leave.reviewedAt = this.now();
     leave.reviewedBy = actorId;
     leave.reviewComment = comment;
+    this.leave.save(leave);
     return copy(leave);
   }
   private eligibleMakeup(actorId: string, sessionId: string) {
@@ -427,9 +445,7 @@ export class StudyService {
       'Effective approved leave for an ended session required',
     );
     requireRule(
-      ![...this.makeups.values()].some(
-        (m) => m.sessionId === sessionId && m.userId === actorId && m.effective,
-      ),
+      !this.makeup.listByParticipant(sessionId, actorId).some((m) => m.effective),
       409,
       'MAKEUP_EXISTS',
       'Makeup evidence already submitted',
@@ -437,23 +453,7 @@ export class StudyService {
     return leave;
   }
   reserveUpload(bytes: number) {
-    requireRule(this.activeUploads < 4, 429, 'UPLOAD_BUSY', 'Too many concurrent uploads');
-    requireRule(
-      this.retainedBytes + this.reservedBytes + bytes <= this.imageBudget,
-      413,
-      'IMAGE_BUDGET',
-      'Image memory budget exhausted',
-    );
-    this.reservedBytes += bytes;
-    this.activeUploads++;
-    let released = false;
-    return () => {
-      if (!released) {
-        released = true;
-        this.reservedBytes -= bytes;
-        this.activeUploads--;
-      }
-    };
+    return this.images.reserve(bytes);
   }
   submitMakeup(actorId: string, sessionId: string, photos: Photo[]) {
     const leave = this.eligibleMakeup(actorId, sessionId);
@@ -469,47 +469,35 @@ export class StudyService {
       'IMAGE_SIZE',
       'Image size exceeds limit',
     );
-    requireRule(this.makeups.size < 10000, 409, 'MAKEUP_LIMIT', 'Makeup history limit reached');
-    const size = photos.reduce((sum, p) => sum + p.bytes.length, 0);
-    requireRule(
-      this.retainedBytes + size <= this.imageBudget,
-      413,
-      'IMAGE_BUDGET',
-      'Image memory budget exhausted',
-    );
+    requireRule(this.makeup.count() < 10000, 409, 'MAKEUP_LIMIT', 'Makeup history limit reached');
+    const images = this.images.retain(photos);
     const record: MakeupRecord = {
       id: randomUUID(),
       sessionId,
       userId: actorId,
-      imageIds: [],
+      imageIds: images.map((image) => image.id),
       submittedAt: this.now(),
       effective: true,
       leaveId: leave.id,
     };
-    for (const photo of photos) {
-      const imageId = randomUUID();
-      this.images.set(imageId, { ...photo, id: imageId });
-      record.imageIds.push(imageId);
-    }
-    this.retainedBytes += size;
-    this.makeups.set(record.id, record);
+    this.makeup.add(record);
     return copy(record);
   }
   listMakeups(actorId: string, all = false) {
     if (all) this.admin(actorId);
-    return copy([...this.makeups.values()].filter((m) => all || m.userId === actorId));
+    return copy(this.makeup.list().filter((m) => all || m.userId === actorId));
   }
   image(actorId: string, makeupId: string, imageId: string) {
-    const record = this.makeups.get(makeupId);
+    const record = this.makeup.find(makeupId);
     requireRule(
       record &&
-        (record.userId === actorId || this.users.get(actorId)?.role === 'admin') &&
+        (record.userId === actorId || this.users.find(actorId)?.role === 'admin') &&
         record.imageIds.includes(imageId),
       404,
       'IMAGE_NOT_FOUND',
       'Image not found',
     );
-    const photo = this.images.get(imageId);
+    const photo = this.images.find(imageId);
     requireRule(photo, 404, 'IMAGE_NOT_FOUND', 'Image not found');
     return photo;
   }
@@ -518,18 +506,27 @@ export class StudyService {
     this.settle();
     requireRule(sessionIds.length > 0, 400, 'EMPTY_SELECTION', 'Select sessions');
     const sessions = [...new Set(sessionIds)].map((id) => this.getSession(id));
+    const leavesByParticipant = new Map<string, LeaveRequest[]>();
+    for (const leave of this.leave.list()) {
+      const participantKey = key(leave.sessionId, leave.userId);
+      leavesByParticipant.set(participantKey, [
+        ...(leavesByParticipant.get(participantKey) ?? []),
+        leave,
+      ]);
+    }
+    const effectiveMakeups = new Map<string, MakeupRecord>();
+    for (const makeup of this.makeup.list())
+      if (makeup.effective) effectiveMakeups.set(key(makeup.sessionId, makeup.userId), makeup);
     const rows = sessions.flatMap((session) =>
       session.participantIds.map((userId) => {
         const attendance = this.getAttendance(session.id, userId);
-        const user = this.users.get(userId);
+        const user = this.users.find(userId);
         requireRule(user, 500, 'INVARIANT', 'Missing participant');
-        const leaves = [...this.leaves.values()].filter(
-          (l) => l.sessionId === session.id && l.userId === userId,
-        );
-        const leave = this.effectiveLeave(session.id, userId) ?? leaves.at(-1);
-        const makeup = [...this.makeups.values()].find(
-          (m) => m.sessionId === session.id && m.userId === userId && m.effective,
-        );
+        const participantLeaves = leavesByParticipant.get(key(session.id, userId)) ?? [];
+        const leave =
+          participantLeaves.find((l) => l.status === 'approved' && l.effective) ??
+          participantLeaves.at(-1);
+        const makeup = effectiveMakeups.get(key(session.id, userId));
         return { session, user, attendance, leave, makeup };
       }),
     );
