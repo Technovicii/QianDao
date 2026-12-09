@@ -99,3 +99,15 @@ lifecycle changes are introduced. Increased contrast and reduced transparency
 remove decorative optical layers; reduced motion disables the progress
 transition via the shared motion preference rule. The interface tests check
 form grouping and the inline QR state before and after closure.
+
+## Shared components and audit surfaces
+
+Status, statistics, headings, state messages, the correction audit trail and the
+per-participant attendance detail live in `apps/web/src/components` and reuse the
+existing design tokens from `styles.css`. Component-specific rules that the base
+stylesheet does not provide live in `apps/web/src/styles` and are loaded after it.
+The correction audit list renders newest first with before/after status tags,
+operator, Asia/Shanghai time and reason; the attendance detail panel shows the
+current status, check-in time, last update, last operator and that participant's
+correction history. Both use the same status colours and textual labels as the
+rest of the interface, and neither introduces a new visual language.
