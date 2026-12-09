@@ -1,0 +1,43 @@
+name: Application verification
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - id: install
+        run: npm ci --no-audit --no-fund
+      - if: steps.install.outcome == 'success' && !cancelled()
+        run: npm run format:check
+      - if: steps.install.outcome == 'success' && !cancelled()
+        run: npm run lint
+      - if: steps.install.outcome == 'success' && !cancelled()
+        run: npm run typecheck
+      - if: steps.install.outcome == 'success' && !cancelled()
+        run: npm run test
+      - id: build
+        if: steps.install.outcome == 'success' && !cancelled()
+        run: npm run build
+      - id: browsers
+        if: steps.build.outcome == 'success' && !cancelled()
+        run: npx playwright install --with-deps chromium
+      - if: steps.browsers.outcome == 'success' && !cancelled()
+        run: npm run test:e2e
+      - if: always() && steps.browsers.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-verification
+          path: test-results/
+          if-no-files-found: warn
+      - if: steps.install.outcome == 'success' && !cancelled()
+        run: npm audit --omit=dev --audit-level=high
