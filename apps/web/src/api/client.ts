@@ -68,6 +68,13 @@ export const statusLabel: Record<string, string> = {
   rejected: '已驳回',
   cancelled: '已取消',
 };
+/** Leave-request decisions are a separate concept from attendance status. */
+export const leaveStatusLabel: Record<string, string> = {
+  pending: '待审批',
+  approved: '已批准',
+  rejected: '已驳回',
+  cancelled: '已取消',
+};
 export const errorText = (error: unknown) => {
   const messages: Record<string, string> = {
     QR_TOKEN_INVALID: '二维码无效或已过期，请重新扫描。',
